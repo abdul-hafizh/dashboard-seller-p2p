@@ -19,6 +19,7 @@ import { FullPageSpinner } from "@/components/ui/Spinner";
 import { formatCurrency } from "@/lib/resources/format";
 import { MasterPriceFields } from "@/components/pricing/MasterPriceFields";
 import { PrintFileImages, printFileUrl } from "@/components/printfiles/PrintFileCard";
+import { PrintFileEstimate, type PrintFileEstimateData } from "@/components/printfiles/PrintFileEstimate";
 import { formatFileSize } from "@/components/merchants/MerchantDocumentsCard";
 import { Badge } from "@/components/ui/Badge";
 import { Spinner } from "@/components/ui/Spinner";
@@ -37,6 +38,8 @@ interface PrintFileRow {
   EditServiceRequested?: boolean | null;
   /** Gambar referensi the customer sent with it. */
   Images?: { Id: string }[];
+  /** Automatic size / grams / price estimate from the file (STL, 3MF). */
+  Estimate?: PrintFileEstimateData | null;
   /** The penawaran it's quoted in (until that becomes an order). */
   QuoteId?: string | null;
   CreatedAt: string;
@@ -232,10 +235,13 @@ export default function CustomOrdersPage() {
         if (!f.Customer) return;
         await pickCustomer(f.Customer);
         setSelectedFileIds([f.Id]);
+        const grams = f.Estimate?.Status === "DONE" && f.Estimate.WeightGrams ? String(f.Estimate.WeightGrams) : "";
         setForm((prev) => ({
           ...prev,
           quantity: String(f.Quantity || 1),
           materialName: f.MaterialName || prev.materialName,
+          // The file's estimated grams as a starting point — the seller checks it in the slicer.
+          itemWeight: prev.itemWeight || grams,
           notes: prev.notes || f.Notes || "",
         }));
       })
@@ -562,6 +568,20 @@ export default function CustomOrdersPage() {
                             Sudah ada di penawaran {quotes.find((q) => q.Id === f.QuoteId)?.QuoteNumber ?? "lain"}
                           </p>
                         )}
+                        <PrintFileEstimate
+                          printFileId={f.Id}
+                          initial={f.Estimate}
+                          quantity={f.Quantity}
+                          materialName={f.MaterialName}
+                          compact
+                          onUse={(e) =>
+                            setForm((prev) => ({
+                              ...prev,
+                              itemWeight: e.WeightGrams ? String(e.WeightGrams) : prev.itemWeight,
+                              materialName: f.MaterialName || prev.materialName,
+                            }))
+                          }
+                        />
                         <PrintFileImages printFileId={f.Id} imageIds={f.Images?.map((img) => img.Id)} size="sm" />
                       </div>
                       <a href={printFileUrl(f.Id)} download aria-label={`Unduh ${f.FileName}`}>

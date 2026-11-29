@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Box, Download, FilePlus2, PencilRuler } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { formatFileSize } from "@/components/merchants/MerchantDocumentsCard";
+import { PrintFileEstimate } from "./PrintFileEstimate";
 
 export interface PrintFileInfo {
   id: string;
@@ -50,7 +51,16 @@ export function PrintFileImages({ printFileId, imageIds, size = "md" }: { printF
  * A ready-to-print file a customer sent from the app's chat: download it,
  * and (in chat) start the manual order for it in "Pesanan Custom".
  */
-export function PrintFileCard({ file, showCreateOrder = false }: { file: PrintFileInfo; showCreateOrder?: boolean }) {
+export function PrintFileCard({
+  file,
+  showCreateOrder = false,
+  detailedEstimate = false,
+}: {
+  file: PrintFileInfo;
+  showCreateOrder?: boolean;
+  /** Full estimate (model / support / flushed / tower) — order detail; chat keeps it short. */
+  detailedEstimate?: boolean;
+}) {
   return (
     <div className="w-full max-w-sm rounded-2xl border border-border bg-surface p-3 text-left">
       <div className="flex items-start gap-3">
@@ -78,6 +88,7 @@ export function PrintFileCard({ file, showCreateOrder = false }: { file: PrintFi
             </p>
           )}
           {file.orderNumber && <p className="mt-1 text-xs font-semibold text-success">Pesanan {file.orderNumber}</p>}
+          <PrintFileEstimate printFileId={file.id} materialName={file.materialName} quantity={file.quantity ?? 1} compact={!detailedEstimate} />
           <PrintFileImages printFileId={file.id} imageIds={file.imageIds} />
         </div>
       </div>

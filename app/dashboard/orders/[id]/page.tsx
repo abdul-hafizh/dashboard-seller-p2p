@@ -653,10 +653,12 @@ export default function OrderDetailPage() {
                 {order.PrintFiles!.map((f) => (
                   <PrintFileCard
                     key={f.Id}
+                    detailedEstimate
                     file={{
                       id: f.Id,
                       fileName: f.FileName,
-                      fileSize: f.FileSize,
+                      // BIGINT column: may arrive as a string.
+                      fileSize: Number(f.FileSize) || null,
                       materialName: f.MaterialName,
                       quantity: f.Quantity,
                       notes: f.Notes,
