@@ -85,4 +85,6 @@ export interface ResourceConfig<T = Record<string, unknown>> {
   afterSave?: (id: string, payload: Record<string, unknown>) => Promise<void>;
   /** Extra per-row action rendered before the built-in Ubah/Hapus buttons (e.g. a link to that row's audit log). */
   rowActions?: (row: T) => ReactNode;
+  /** View and filter only — no Tambah/Ubah/Hapus (e.g. admins on sellers' products). */
+  readOnly?: boolean;
 }

@@ -36,6 +36,7 @@ interface ResourceTableProps {
 export function ResourceTable({ config, toolbarExtra, filterRows, pageSizeOverride, hidePagination, extraQuery }: ResourceTableProps) {
   const idKey = config.idKey ?? "Id";
   const pageSize = pageSizeOverride ?? config.pageSize ?? 10;
+  const showActions = !config.readOnly || !!config.rowActions;
 
   const [page, setPage] = useState(1);
   const [searchInput, setSearchInput] = useState("");
@@ -145,10 +146,12 @@ export function ResourceTable({ config, toolbarExtra, filterRows, pageSizeOverri
               query={{ search: search || undefined, ...(config.periodFilter ? periodQuery(period) : {}), ...extraQuery }}
             />
           )}
-          <Button onClick={() => setModal({ mode: "create" })} className="shrink-0">
-            <Plus className="size-4" />
-            <span className="hidden sm:inline">Tambah</span>
-          </Button>
+          {!config.readOnly && (
+            <Button onClick={() => setModal({ mode: "create" })} className="shrink-0">
+              <Plus className="size-4" />
+              <span className="hidden sm:inline">Tambah</span>
+            </Button>
+          )}
         </div>
       </div>
 
@@ -157,7 +160,7 @@ export function ResourceTable({ config, toolbarExtra, filterRows, pageSizeOverri
           <Spinner className="size-6" />
         </div>
       ) : rows.length === 0 ? (
-        <EmptyState icon={Inbox} title={`Belum ada data ${config.title.toLowerCase()}`} description="Klik tombol Tambah untuk membuat data baru." />
+        <EmptyState icon={Inbox} title={`Belum ada data ${config.title.toLowerCase()}`} description={config.readOnly ? undefined : "Klik tombol Tambah untuk membuat data baru."} />
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -168,7 +171,7 @@ export function ResourceTable({ config, toolbarExtra, filterRows, pageSizeOverri
                     {col.label}
                   </th>
                 ))}
-                <th className="px-4 py-3 text-right">Aksi</th>
+                {showActions && <th className="px-4 py-3 text-right">Aksi</th>}
               </tr>
             </thead>
             <tbody>
@@ -179,9 +182,12 @@ export function ResourceTable({ config, toolbarExtra, filterRows, pageSizeOverri
                       {col.render ? col.render(row) : String(row[col.key] ?? "-")}
                     </td>
                   ))}
+                  {showActions && (
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-1.5">
                       {config.rowActions?.(row)}
+                      {!config.readOnly && (
+                      <>
                       <button
                         type="button"
                         onClick={() => setModal({ mode: "edit", row })}
@@ -198,8 +204,11 @@ export function ResourceTable({ config, toolbarExtra, filterRows, pageSizeOverri
                       >
                         <Trash2 className="size-4" />
                       </button>
+                      </>
+                      )}
                     </div>
                   </td>
+                  )}
                 </tr>
               ))}
             </tbody>

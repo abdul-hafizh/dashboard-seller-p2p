@@ -6,20 +6,20 @@ import { WeightPriceHint } from "@/components/pricing/WeightPriceHint";
 import { ProductTermsNotice } from "@/components/products/ProductTermsNotice";
 import { formatGrams } from "@/lib/order-weight";
 
-/** SellerId is only editable by admins — merchants always create products under themselves
- * (the backend defaults SellerId to the authenticated user when it's omitted). */
+/** Only the seller manages their products (always under their own store); admins view and filter only. */
 export function buildProductsConfig(isAdmin: boolean): ResourceConfig {
   return {
     key: "products",
     endpoint: "products",
     exportPath: "products/export",
+    readOnly: isAdmin,
     periodFilter: "Tanggal produk ditambahkan",
     title: "Produk",
     formTitle: "Produk Jadi",
     // Terms from Admin › Syarat & Ketentuan (placement "Form Produk").
     formNotice: <ProductTermsNotice />,
     description: isAdmin
-      ? "Seluruh produk dari semua seller. Semua produk di menu ini otomatis berkategori Barang Jadi."
+      ? "Seluruh produk dari semua seller (hanya lihat — produk dikelola oleh seller masing-masing). Semua produk di menu ini otomatis berkategori Barang Jadi."
       : "Produk yang kamu jual di marketplace — otomatis berkategori Barang Jadi.",
     searchPlaceholder: "Cari produk...",
     columns: [
@@ -150,18 +150,6 @@ export function buildProductsConfig(isAdmin: boolean): ResourceConfig {
         helpText: "Pilih salah satu: produk dicetak dengan satu warna filamen atau beberapa warna.",
       },
       { name: "Stock", label: "Stok", type: "number", placeholder: "10", defaultValue: 0 },
-      ...(isAdmin
-        ? [
-            {
-              name: "SellerId",
-              label: "Seller",
-              type: "select" as const,
-              optionsEndpoint: "users",
-              optionLabelKey: "FullName",
-              helpText: "Kosongkan untuk menetapkan dirimu sendiri sebagai seller.",
-            },
-          ]
-        : []),
       { name: "IsPublished", label: "Publikasikan produk ini", type: "boolean", defaultValue: false, intBoolean: true },
     ],
   };

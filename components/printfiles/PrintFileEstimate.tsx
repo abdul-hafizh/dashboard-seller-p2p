@@ -1,9 +1,15 @@
 "use client";
 
+import { useState } from "react";
+import dynamic from "next/dynamic";
 import useSWR from "swr";
-import { Calculator, Loader2 } from "lucide-react";
+import { Box, Calculator, Loader2 } from "lucide-react";
+import { Modal } from "@/components/ui/Modal";
 import { apiFetch } from "@/lib/api-client";
 import { formatCurrency } from "@/lib/resources/format";
+
+// three.js only loads when someone opens the 3D view.
+const PrintFile3DViewer = dynamic(() => import("./PrintFile3DViewer").then((m) => m.PrintFile3DViewer), { ssr: false });
 
 /** Backend services/printFileAnalysis.service describe(): the automatic estimate of a print file. */
 export interface PrintFileEstimateData {
@@ -11,6 +17,9 @@ export interface PrintFileEstimateData {
   Error?: string | null;
   /** A preview PNG exists (3MF thumbnail or drawn from the mesh) at print-files/:id/preview. */
   HasPreview?: boolean;
+  /** The light mesh for the 3D viewer (print-files/:id/model); Reduced = simplified from SourceTriangles. */
+  Model3D?: { Triangles: number; SourceTriangles: number; Reduced: boolean } | null;
+  Settings?: { support_enabled?: boolean; client_standard_preset?: string | null } | null;
   WidthMm?: number | null;
   DepthMm?: number | null;
   HeightMm?: number | null;
@@ -92,7 +101,12 @@ export function PrintFileEstimate({
 
   return (
     <div className="mt-2 rounded-xl border border-border bg-surface-muted/60 p-2.5 text-xs">
-      {e.HasPreview && <PrintFilePreviewImage printFileId={printFileId} compact={compact} />}
+      {(e.HasPreview || e.Model3D) && (
+        <div className="mb-2 flex flex-wrap items-end gap-2">
+          {e.HasPreview && <PrintFilePreviewImage printFileId={printFileId} compact={compact} className="" />}
+          {e.Model3D && <PrintFile3DButton printFileId={printFileId} estimate={e} />}
+        </div>
+      )}
       <p className="inline-flex items-center gap-1.5 font-semibold text-ink">
         <Calculator className="size-3.5 text-brand-purple" /> Estimasi otomatis dari file
       </p>
@@ -143,11 +157,49 @@ export function PrintFileEstimate({
   );
 }
 
+/** "Lihat 3D" → the file's model in a dialog to rotate and zoom, with the size and Setting Slicer next to it. */
+export function PrintFile3DButton({ printFileId, estimate: e }: { printFileId: string; estimate: PrintFileEstimateData }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="inline-flex items-center gap-1.5 rounded-lg border border-brand-purple/40 bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-brand-purple hover:bg-brand-purple/5"
+      >
+        <Box className="size-3.5" /> Lihat 3D
+      </button>
+      <Modal open={open} onClose={() => setOpen(false)} title="Model 3D" description="Putar, zoom, dan geser untuk mengecek modelnya." size="lg">
+        {open && <PrintFile3DViewer printFileId={printFileId} className="h-[55vh] min-h-72" />}
+        <div className="mt-3 grid gap-x-6 gap-y-1 text-xs text-ink sm:grid-cols-2">
+          <p>
+            Dimensi <b>{mm(e.DepthMm)} × {mm(e.WidthMm)} × {mm(e.HeightMm)} mm</b>
+          </p>
+          <p>
+            Berat ± <b>{dec(e.WeightGrams)} g</b> · volume {dec(e.VolumeCm3)} cm³
+          </p>
+          <p>
+            Infill <b>{e.InfillPercentage != null ? `${e.InfillPercentage}%` : "-"}</b> · support{" "}
+            <b>{e.Settings?.support_enabled == null ? "-" : e.Settings.support_enabled ? "aktif" : "tidak"}</b>
+            {e.Multicolor ? " · multicolor" : ""}
+          </p>
+          {e.Settings?.client_standard_preset && <p className="text-ink-soft">Profil: {e.Settings.client_standard_preset}</p>}
+        </div>
+        <p className="mt-2 text-[11px] text-ink-faint">
+          Infill, support, dan berat mengikuti Setting Slicer admin.
+          {e.Model3D?.Reduced &&
+            ` Tampilan model disederhanakan (${e.Model3D.Triangles.toLocaleString("id-ID")} dari ${e.Model3D.SourceTriangles.toLocaleString("id-ID")} segitiga) agar ringan dibuka — file aslinya tetap utuh.`}
+        </p>
+      </Modal>
+    </>
+  );
+}
+
 /** The file's preview image (3MF thumbnail or drawn by the backend) — click to open it full size. */
-export function PrintFilePreviewImage({ printFileId, compact = false }: { printFileId: string; compact?: boolean }) {
+export function PrintFilePreviewImage({ printFileId, compact = false, className = "mb-2" }: { printFileId: string; compact?: boolean; className?: string }) {
   const src = `/api/backend/print-files/${printFileId}/preview`;
   return (
-    <a href={src} target="_blank" rel="noopener noreferrer" className="mb-2 block w-fit" title="Lihat gambar pratinjau">
+    <a href={src} target="_blank" rel="noopener noreferrer" className={`${className} block w-fit`} title="Lihat gambar pratinjau">
       {/* eslint-disable-next-line @next/next/no-img-element -- private image behind the authenticated proxy */}
       <img
         src={src}

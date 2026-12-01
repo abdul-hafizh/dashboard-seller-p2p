@@ -178,6 +178,8 @@ interface TrackingHistoryEntry {
   note?: string | null;
   updated_at?: string | null;
   service_type?: string | null;
+  /** The courier's photos for this step (proof of pickup / delivery). */
+  images?: string[];
 }
 
 interface TrackingResult {
@@ -922,6 +924,11 @@ export default function OrderDetailPage() {
                                 <div>
                                   <p className="font-semibold text-ink">{h.note || h.status || "-"}</p>
                                   {h.updated_at && <p className="text-ink-faint">{formatDateTime(h.updated_at)}</p>}
+                                  {(h.images ?? []).map((url) => (
+                                    <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="mt-1.5 block w-fit" title="Buka foto kurir">
+                                      <img src={url} alt="Foto dari kurir" loading="lazy" className="h-48 w-36 rounded-lg border border-border object-cover" />
+                                    </a>
+                                  ))}
                                 </div>
                               </li>
                             ))}
