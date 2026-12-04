@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils";
 import { NAV_SECTIONS } from "@/lib/nav-config";
 import { useAuth } from "@/lib/auth-context";
 import { siteConfig } from "@/lib/site-config";
+import { ROLE } from "@/lib/constants";
+import { sellerCanSee, useMenuAccess } from "@/lib/menu-access";
 
 interface SidebarProps {
   mobileOpen: boolean;
@@ -18,6 +20,11 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
   const pathname = usePathname();
   const { user } = useAuth();
   const roleId = user?.RoleId;
+  const isMerchant = roleId === ROLE.MERCHANT;
+  // Sellers: the menus the admin allows in Manajemen Menu (defaults until it loads).
+  const { data: access } = useMenuAccess(isMerchant);
+  const visible = (item: (typeof NAV_SECTIONS)[number]["items"][number]) =>
+    isMerchant ? sellerCanSee(item, access) : !item.roles || (roleId != null && item.roles.includes(roleId));
 
   return (
     <>
@@ -53,7 +60,7 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
 
         <nav className="flex-1 overflow-y-auto px-3 pb-4">
           {NAV_SECTIONS.map((section) => {
-            const items = section.items.filter((item) => !item.roles || (roleId && item.roles.includes(roleId)));
+            const items = section.items.filter(visible);
             if (items.length === 0) return null;
             return (
               <div key={section.title} className="mb-5">

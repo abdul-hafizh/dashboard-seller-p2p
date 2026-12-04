@@ -33,6 +33,7 @@ import {
   Star,
   Hourglass,
   PencilRuler,
+  LayoutList,
   type LucideIcon,
 } from "lucide-react";
 import { ROLE } from "./constants";
@@ -45,6 +46,13 @@ export interface NavItem {
   roles?: number[];
   /** Other pages that count as this menu (e.g. a second tab). */
   alsoActiveOn?: string[];
+  /**
+   * Manajemen Menu: an admin menu the super admin can also show to sellers
+   * (the page then has a read-only seller view). Off for sellers by default.
+   */
+  sellerShareable?: boolean;
+  /** Manajemen Menu: always shown to sellers, cannot be turned off. */
+  sellerLocked?: boolean;
 }
 
 export interface NavSection {
@@ -55,7 +63,7 @@ export interface NavSection {
 export const NAV_SECTIONS: NavSection[] = [
   {
     title: "Utama",
-    items: [{ href: "/dashboard", label: "Ringkasan", icon: LayoutDashboard }],
+    items: [{ href: "/dashboard", label: "Ringkasan", icon: LayoutDashboard, sellerLocked: true }],
   },
   {
     title: "Bisnis",
@@ -119,7 +127,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: "Akun",
     items: [
-      { href: "/dashboard/settings/profile", label: "Profil Saya", icon: UserCog },
+      { href: "/dashboard/settings/profile", label: "Profil Saya", icon: UserCog, sellerLocked: true },
     ],
   },
   {
@@ -131,7 +139,8 @@ export const NAV_SECTIONS: NavSection[] = [
       // Accounting item codes the master harga's cells point at (and its material columns come from).
       { href: "/dashboard/item-codes", label: "Master Item Code", icon: ListOrdered, roles: [ROLE.SUPER_ADMIN] },
       // Slicer set-up the AI design weight estimate assumes (infill, support, printer, material).
-      { href: "/dashboard/slicer-settings", label: "Setting Slicer", icon: SlidersHorizontal, roles: [ROLE.SUPER_ADMIN] },
+      // Sellers see it (read-only) only when the admin ticks it in Manajemen Menu.
+      { href: "/dashboard/slicer-settings", label: "Setting Slicer", icon: SlidersHorizontal, roles: [ROLE.SUPER_ADMIN], sellerShareable: true },
       { href: "/dashboard/tax-fee-settings", label: "Pajak & Biaya Layanan", icon: Percent, roles: [ROLE.SUPER_ADMIN] },
       // Shipped orders the customer never confirmed complete themselves after N days.
       // Which kategori + colour type require the customer to tick jasa edit.
@@ -144,6 +153,8 @@ export const NAV_SECTIONS: NavSection[] = [
       // Orders the customer never rated get the default rating after a set duration.
       { href: "/dashboard/order-auto-rating", label: "Rating Otomatis", icon: Star, roles: [ROLE.SUPER_ADMIN] },
       { href: "/dashboard/system-settings", label: "Pengaturan Sistem", icon: Settings2, roles: [ROLE.SUPER_ADMIN] },
+      // Which menus the sellers see (and may open).
+      { href: "/dashboard/menu-management", label: "Manajemen Menu", icon: LayoutList, roles: [ROLE.SUPER_ADMIN] },
     ],
   },
 ];

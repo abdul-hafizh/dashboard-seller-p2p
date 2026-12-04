@@ -185,6 +185,7 @@ export default function ReturnsPage() {
                     <div className="text-right">
                       <p className="text-xs text-ink-soft">Dana dikembalikan</p>
                       <p className="font-extrabold text-ink">{formatCurrency(Number(r.RefundAmount ?? 0))}</p>
+                      {!r.RefundBreakdown?.Deductions?.length && <p className="text-[11px] text-ink-faint">penuh, termasuk ongkir</p>}
                     </div>
                   </div>
 
@@ -262,7 +263,10 @@ export default function ReturnsPage() {
   );
 }
 
-/** Paid without shipping − cuts = money back (snapshotted when the customer asked). */
+/**
+ * Only returns asked before the full-refund rule had cuts (paid without shipping − cuts);
+ * a full refund needs no breakdown.
+ */
 function RefundDetails({ r }: { r: OrderReturn }) {
   const b = r.RefundBreakdown;
   if (!b || !b.Deductions?.length) return null;
@@ -282,7 +286,7 @@ function RefundDetails({ r }: { r: OrderReturn }) {
         <span className="font-semibold">Dana dikembalikan</span>
         <span className="font-bold tabular-nums">{formatCurrency(b.RefundAmount)}</span>
       </div>
-      <p className="text-ink-faint">Ongkir pesanan tidak dikembalikan; ongkir kirim balik ditanggung customer.</p>
+      <p className="text-ink-faint">Pengajuan lama (sebelum aturan dana penuh): ongkir pesanan tidak dikembalikan.</p>
     </div>
   );
 }

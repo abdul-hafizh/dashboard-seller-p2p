@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
-import useSWR from "swr";
-import { Box, Calculator, Loader2 } from "lucide-react";
+import useSWR, { useSWRConfig } from "swr";
+import { toast } from "sonner";
+import { Box, Calculator, Loader2, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
-import { apiFetch } from "@/lib/api-client";
+import { apiFetch, ApiError } from "@/lib/api-client";
 import { formatCurrency } from "@/lib/resources/format";
 
 // three.js only loads when someone opens the 3D view.
@@ -20,6 +21,8 @@ export interface PrintFileEstimateData {
   /** The light mesh for the 3D viewer (print-files/:id/model); Reduced = simplified from SourceTriangles. */
   Model3D?: { Triangles: number; SourceTriangles: number; Reduced: boolean } | null;
   Settings?: { support_enabled?: boolean; client_standard_preset?: string | null } | null;
+  /** The Setting Slicer profile the weight is computed with (null = analysed before profiles existed). */
+  Profile?: { Id: string; Name: string } | null;
   WidthMm?: number | null;
   DepthMm?: number | null;
   HeightMm?: number | null;
@@ -114,6 +117,7 @@ export function PrintFileEstimate({
         <p>
           Dimensi <b>{mm(e.DepthMm)} × {mm(e.WidthMm)} × {mm(e.HeightMm)} mm</b> · volume {dec(e.VolumeCm3)} cm³
         </p>
+        <SlicerProfilePicker printFileId={printFileId} estimate={e} />
         <p>
           Berat ± <b>{dec(e.WeightGrams)} g</b>
           {e.InfillPercentage != null && <span className="text-ink-soft"> (infill {e.InfillPercentage}%{e.Multicolor ? ", multicolor" : ""})</span>}
@@ -146,7 +150,7 @@ export function PrintFileEstimate({
         )}
       </div>
       <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[11px] text-ink-faint">Perkiraan sistem sesuai Setting Slicer — cek di slicer sebelum membuat pesanan.</span>
+        <span className="text-[11px] text-ink-faint">Perkiraan sistem sesuai profil slicer di atas — cek di slicer sebelum membuat pesanan.</span>
         {onUse && (
           <button type="button" onClick={() => onUse(e)} className="text-[11px] font-semibold text-brand-purple hover:underline">
             Pakai estimasi
@@ -154,6 +158,87 @@ export function PrintFileEstimate({
         )}
       </div>
     </div>
+  );
+}
+
+/** Backend GET slicer-settings/profiles (master profil, set by the admin). */
+interface SlicerProfileOption {
+  Id: string;
+  Name: string;
+  IsDefault: boolean;
+  DefaultInfillPercent: number;
+  SupportEnabled: boolean;
+}
+
+/**
+ * Which Setting Slicer profile the weight is computed with — the store or the
+ * admin can pick another; the weight and prices are recomputed (dimensions
+ * come from the file and never change). An order already made keeps its price.
+ */
+function SlicerProfilePicker({ printFileId, estimate: e }: { printFileId: string; estimate: PrintFileEstimateData }) {
+  const { mutate } = useSWRConfig();
+  const { data } = useSWR("slicer-settings/profiles", () => apiFetch<SlicerProfileOption[]>("slicer-settings/profiles"), { revalidateOnFocus: false });
+  const [saving, setSaving] = useState(false);
+  const profiles = data?.data ?? [];
+  const current = e.Profile?.Id ?? "";
+  const known = profiles.some((p) => p.Id === current);
+
+  // force: the same profile again — recompute with its latest settings (after the admin edited it).
+  const change = async (profileId: string, force = false) => {
+    if (!profileId || (profileId === current && !force)) return;
+    setSaving(true);
+    try {
+      const res = await apiFetch<{ Estimate?: PrintFileEstimateData }>(`print-files/${printFileId}/slicer-profile`, {
+        method: "PUT",
+        json: { ProfileId: profileId },
+      });
+      await mutate(["print-file-estimate", printFileId], res.data?.Estimate ?? null, { revalidate: false });
+      toast.success(res.message || "Profil slicer diganti.");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Gagal mengganti profil slicer.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <label className="flex flex-wrap items-center gap-1.5">
+      <SlidersHorizontal className="size-3.5 text-ink-soft" />
+      <span>Profil slicer</span>
+      <span className="relative inline-flex items-center">
+        <select
+          value={current}
+          disabled={saving || profiles.length === 0}
+          onChange={(ev) => change(ev.target.value)}
+          className="h-7 max-w-56 appearance-none truncate rounded-lg border border-border bg-surface pl-2 pr-6 text-xs font-semibold text-ink outline-none focus:border-brand-purple disabled:opacity-60"
+          title="Ganti profil untuk menghitung ulang berat"
+        >
+          {!known && <option value={current}>{e.Profile?.Name ?? "Setting lama (sebelum master profil)"}</option>}
+          {profiles.map((p) => (
+            <option key={p.Id} value={p.Id}>
+              {p.Name}
+              {p.IsDefault ? " (default)" : ""} · infill {p.DefaultInfillPercent}%{p.SupportEnabled ? " · support" : ""}
+            </option>
+          ))}
+        </select>
+        <span className="pointer-events-none absolute right-1.5 text-[9px] text-ink-soft">▼</span>
+      </span>
+      {saving ? (
+        <Loader2 className="size-3.5 animate-spin text-ink-soft" />
+      ) : (
+        known && (
+          <button
+            type="button"
+            onClick={() => change(current, true)}
+            className="rounded p-0.5 text-ink-soft hover:bg-surface hover:text-brand-purple"
+            title="Hitung ulang dengan setelan profil terbaru"
+            aria-label="Hitung ulang berat"
+          >
+            <RefreshCw className="size-3.5" />
+          </button>
+        )
+      )}
+    </label>
   );
 }
 
@@ -183,10 +268,15 @@ export function PrintFile3DButton({ printFileId, estimate: e }: { printFileId: s
             <b>{e.Settings?.support_enabled == null ? "-" : e.Settings.support_enabled ? "aktif" : "tidak"}</b>
             {e.Multicolor ? " · multicolor" : ""}
           </p>
-          {e.Settings?.client_standard_preset && <p className="text-ink-soft">Profil: {e.Settings.client_standard_preset}</p>}
+          {e.Profile && (
+            <p>
+              Profil slicer <b>{e.Profile.Name}</b>
+            </p>
+          )}
+          {e.Settings?.client_standard_preset && <p className="text-ink-soft">Proses: {e.Settings.client_standard_preset}</p>}
         </div>
         <p className="mt-2 text-[11px] text-ink-faint">
-          Infill, support, dan berat mengikuti Setting Slicer admin.
+          Infill, support, dan berat mengikuti profil slicer yang dipilih (ganti di kartu estimasi). Dimensi selalu dari file.
           {e.Model3D?.Reduced &&
             ` Tampilan model disederhanakan (${e.Model3D.Triangles.toLocaleString("id-ID")} dari ${e.Model3D.SourceTriangles.toLocaleString("id-ID")} segitiga) agar ringan dibuka — file aslinya tetap utuh.`}
         </p>
