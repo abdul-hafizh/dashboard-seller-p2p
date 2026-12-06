@@ -119,7 +119,16 @@ export function buildProductsConfig(isAdmin: boolean): ResourceConfig {
     ],
     fields: [
       { name: "ProductName", label: "Nama Produk", type: "text", required: true, placeholder: "Miniatur Karakter" },
-      { name: "ThumbnailPath", label: "Gambar Produk", type: "image" },
+      {
+        name: "ImagePaths",
+        label: "Gambar Produk",
+        type: "images",
+        maxImages: 8,
+        // Images from the API (older products: just the thumbnail).
+        initialFromRow: (r) =>
+          Array.isArray(r.Images) ? (r.Images as string[]) : r.ThumbnailPath ? [String(r.ThumbnailPath)] : [],
+        helpText: "Maksimal 8 gambar. Gambar pertama jadi gambar utama. Tiap gambar bisa di-crop dan digeser.",
+      },
       { name: "Description", label: "Deskripsi", type: "textarea" },
       {
         name: "MaterialName",

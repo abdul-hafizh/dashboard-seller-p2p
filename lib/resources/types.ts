@@ -11,6 +11,8 @@ export type FieldType =
   | "time"
   | "datetime"
   | "image"
+  /** Several photos (array of upload paths), each croppable; the first is the main one. Initial value via initialFromRow. */
+  | "images"
   /** Map pin for an address form — sets the form's Latitude/Longitude and fills its region pickers; not sent itself. */
   | "location";
 
@@ -49,6 +51,8 @@ export interface FieldConfig {
   intBoolean?: boolean;
   /** Preview shape of an image field — "portrait" (9:16) for e.g. a full-screen promo ad. Square by default. */
   imageAspect?: "square" | "portrait";
+  /** Most photos an "images" field takes (default 8). */
+  maxImages?: number;
   /** Rendered under the field and updated as the user types — gets the form's current values. */
   liveHint?: (values: Record<string, unknown>) => ReactNode;
 }
