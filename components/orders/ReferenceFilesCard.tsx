@@ -9,6 +9,7 @@ import { formatDateTime } from "@/lib/resources/format";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { DropZone } from "@/components/ui/DropZone";
 import { formatFileSize } from "@/components/merchants/MerchantDocumentsCard";
 
 interface ReferenceFile {
@@ -23,6 +24,16 @@ type Kind = ReferenceFile["Kind"];
 
 const MODEL_ACCEPT = ".stl,.3mf,.obj,.step,.stp";
 const IMAGE_ACCEPT = ".jpg,.jpeg,.png,.webp";
+const MAX_BYTES: Record<Kind, number> = { MODEL: 50 * 1024 * 1024, IMAGE: 10 * 1024 * 1024 };
+
+const extOf = (name: string) => (name.match(/\.[^.]+$/)?.[0] ?? "").toLowerCase();
+/** A dropped file's kind from its extension (null = not accepted here). */
+const kindOf = (file: File): Kind | null => {
+  const ext = extOf(file.name);
+  if (MODEL_ACCEPT.split(",").includes(ext)) return "MODEL";
+  if (IMAGE_ACCEPT.split(",").includes(ext)) return "IMAGE";
+  return null;
+};
 
 /**
  * File referensi on a File Siap Print / File Via Prompt order: the store's own
@@ -55,7 +66,7 @@ export function ReferenceFilesCard({ orderId }: { orderId: string }) {
     await mutate();
   };
 
-  const upload = async (kind: Kind, picked: FileList | null) => {
+  const upload = async (kind: Kind, picked: FileList | File[] | null) => {
     if (!picked?.length) return;
     setBusy(`upload-${kind}`);
     try {
@@ -81,6 +92,46 @@ export function ReferenceFilesCard({ orderId }: { orderId: string }) {
       setBusy(null);
       setReplacing(null);
       if (replaceInput.current) replaceInput.current.value = "";
+    }
+  };
+
+  /**
+   * Dropped files: 3D files and photos are told apart by extension (wherever
+   * they're dropped), anything else or too big is skipped with a message.
+   */
+  const uploadDropped = async (dropped: File[]) => {
+    const byKind: Record<Kind, File[]> = { MODEL: [], IMAGE: [] };
+    const skipped: string[] = [];
+    for (const file of dropped) {
+      const kind = kindOf(file);
+      if (!kind) skipped.push(`${file.name} (format tidak didukung)`);
+      else if (file.size > MAX_BYTES[kind]) skipped.push(`${file.name} (maks ${kind === "MODEL" ? "50" : "10"} MB)`);
+      else byKind[kind].push(file);
+    }
+    if (skipped.length) toast.error(`Dilewati: ${skipped.join(", ")}`);
+    if (byKind.MODEL.length) await upload("MODEL", byKind.MODEL);
+    if (byKind.IMAGE.length) await upload("IMAGE", byKind.IMAGE);
+  };
+
+  /** A file dropped onto an existing one replaces it (same kind only). */
+  const replaceDropped = async (target: ReferenceFile, dropped: File[]) => {
+    const file = dropped[0];
+    if (dropped.length > 1) toast.message("Hanya file pertama yang dipakai untuk mengganti.");
+    if (kindOf(file) !== target.Kind) {
+      toast.error(target.Kind === "MODEL" ? "Ganti dengan file 3D (STL, 3MF, OBJ, atau STEP)." : "Ganti dengan gambar (JPG, PNG, atau WEBP).");
+      return;
+    }
+    if (file.size > MAX_BYTES[target.Kind]) {
+      toast.error(`Ukuran maksimal ${target.Kind === "MODEL" ? "50" : "10"} MB.`);
+      return;
+    }
+    setBusy(target.Id);
+    try {
+      await send("PUT", `${base}/${target.Id}`, [file], target.Kind);
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : "Gagal mengganti file");
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -141,6 +192,19 @@ export function ReferenceFilesCard({ orderId }: { orderId: string }) {
     </>
   );
 
+  /** Empty list: a dashed box that also opens the file picker. */
+  const emptyDrop = (kind: Kind, text: string) => (
+    <button
+      type="button"
+      onClick={() => uploadInputs[kind].current?.click()}
+      disabled={busy !== null}
+      className="flex w-full flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-border bg-surface-muted/40 px-4 py-6 text-center text-xs text-ink-faint transition-colors hover:border-brand-purple hover:text-brand-purple disabled:opacity-60"
+    >
+      {kind === "MODEL" ? <Upload className="size-5" /> : <ImagePlus className="size-5" />}
+      <span>{text}</span>
+    </button>
+  );
+
   return (
     <Card>
       <CardHeader>
@@ -154,17 +218,24 @@ export function ReferenceFilesCard({ orderId }: { orderId: string }) {
       <CardBody className="space-y-6">
         <input ref={replaceInput} type="file" className="hidden" onChange={(e) => void replace(e.target.files)} />
 
+        <DropZone onFiles={(dropped) => void uploadDropped(dropped)} disabled={busy !== null} label="Lepaskan untuk mengunggah file 3D / gambar">
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-semibold text-ink">File 3D</p>
             {uploadButton("MODEL", "Upload File 3D", Upload)}
           </div>
           {models.length === 0 ? (
-            <p className="text-xs text-ink-faint">{isLoading ? "Memuat..." : "Belum ada file 3D. Format STL, 3MF, OBJ, atau STEP — maks 50 MB per file."}</p>
+            emptyDrop("MODEL", isLoading ? "Memuat..." : "Tarik & lepas file 3D ke sini, atau klik untuk memilih. STL, 3MF, OBJ, atau STEP — maks 50 MB per file.")
           ) : (
             <ul className="divide-y divide-border rounded-xl border border-border">
               {models.map((f) => (
-                <li key={f.Id} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
+                <li key={f.Id}>
+                <DropZone
+                  onFiles={(dropped) => void replaceDropped(f, dropped)}
+                  disabled={busy !== null}
+                  label="Lepaskan untuk mengganti file ini"
+                  className="flex flex-wrap items-center gap-3 px-3 py-2.5"
+                >
                   <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-purple/10 text-brand-purple">
                     <Box className="size-4" />
                   </div>
@@ -184,23 +255,28 @@ export function ReferenceFilesCard({ orderId }: { orderId: string }) {
                     </a>
                     {actions(f)}
                   </div>
+                </DropZone>
                 </li>
               ))}
             </ul>
           )}
+          {models.length > 0 && <p className="text-[11px] text-ink-faint">Tarik & lepas file baru ke kartu ini untuk menambah, atau ke salah satu file untuk menggantinya.</p>}
         </section>
+        </DropZone>
 
+        <DropZone onFiles={(dropped) => void uploadDropped(dropped)} disabled={busy !== null} label="Lepaskan untuk menambah gambar">
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-semibold text-ink">Gambar Referensi</p>
             {uploadButton("IMAGE", "Tambah Gambar", ImagePlus)}
           </div>
           {images.length === 0 ? (
-            <p className="text-xs text-ink-faint">{isLoading ? "Memuat..." : "Belum ada gambar. Bisa pilih beberapa sekaligus — JPG, PNG, atau WEBP, maks 10 MB per gambar."}</p>
+            emptyDrop("IMAGE", isLoading ? "Memuat..." : "Tarik & lepas gambar ke sini (bisa beberapa sekaligus), atau klik untuk memilih. JPG, PNG, atau WEBP — maks 10 MB per gambar.")
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
               {images.map((f) => (
-                <div key={f.Id} className="overflow-hidden rounded-xl border border-border">
+                <DropZone key={f.Id} onFiles={(dropped) => void replaceDropped(f, dropped)} disabled={busy !== null} label="Lepaskan untuk mengganti">
+                <div className="overflow-hidden rounded-xl border border-border">
                   <a href={fileUrl(f)} target="_blank" rel="noreferrer" title={f.FileName} className="block aspect-square bg-surface-muted">
                     {/* eslint-disable-next-line @next/next/no-img-element -- private file behind the authenticated API proxy */}
                     <img src={fileUrl(f)} alt={f.FileName} className="size-full object-cover" loading="lazy" />
@@ -212,10 +288,12 @@ export function ReferenceFilesCard({ orderId }: { orderId: string }) {
                     {actions(f)}
                   </div>
                 </div>
+                </DropZone>
               ))}
             </div>
           )}
         </section>
+        </DropZone>
       </CardBody>
 
       <ConfirmDialog

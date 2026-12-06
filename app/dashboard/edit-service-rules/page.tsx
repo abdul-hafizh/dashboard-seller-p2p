@@ -9,12 +9,16 @@ import { apiFetch, ApiError } from "@/lib/api-client";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
+import { Input } from "@/components/ui/Input";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { FullPageSpinner, Spinner } from "@/components/ui/Spinner";
 
 type Category = "PROMPT" | "PRINT_FILE";
 type ColorType = "SINGLE" | "MULTI";
-type Rules = Record<Category, Record<ColorType, boolean>>;
+type Rules = Record<Category, Record<ColorType, boolean>> & {
+  /** Fixed jasa edit price for one ready-to-print file (rupiah, before PPN); 0 = not set. */
+  PrintFileFee?: number;
+};
 
 const ENDPOINT = "system-settings/edit-service-rules";
 
@@ -49,6 +53,11 @@ export default function EditServiceRulesPage() {
 
   const toggle = (c: Category, k: ColorType, on: boolean) =>
     setRules((r) => (r ? { ...r, [c]: { ...r[c], [k]: on } } : r));
+
+  const setFee = (raw: string) => {
+    const n = Number(raw.replace(/[^0-9]/g, ""));
+    setRules((r) => (r ? { ...r, PrintFileFee: Number.isFinite(n) ? Math.min(n, 100000000) : 0 } : r));
+  };
 
   const save = async () => {
     if (!rules) return;
@@ -122,6 +131,27 @@ export default function EditServiceRulesPage() {
                     ))}
                   </tbody>
                 </table>
+              </div>
+              <div className="flex max-w-2xl flex-col gap-1.5 rounded-xl border border-border bg-surface-muted/40 p-4">
+                <label htmlFor="print-file-fee" className="text-sm font-semibold text-ink">
+                  Tarif jasa edit — Produk siap print (per file)
+                </label>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-ink-soft">Rp</span>
+                  <Input
+                    id="print-file-fee"
+                    inputMode="numeric"
+                    className="max-w-[200px]"
+                    value={rules.PrintFileFee ? rules.PrintFileFee.toLocaleString("id-ID") : ""}
+                    placeholder="0"
+                    onChange={(e) => setFee(e.target.value)}
+                  />
+                </div>
+                <p className="text-xs text-ink-faint">
+                  File STL/3MF yang dikirim customer di chat langsung dihitung harganya (berat × Master Harga) dan bisa langsung
+                  di-checkout tanpa penawaran toko. Jika customer memakai jasa edit, tarif ini ditambahkan (belum termasuk PPN).
+                  Selama tarif kosong, file dengan jasa edit tetap menunggu penawaran harga dari toko.
+                </p>
               </div>
               <div>
                 <Button loading={saving} onClick={save}>
