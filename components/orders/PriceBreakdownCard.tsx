@@ -15,6 +15,9 @@ export interface OrderMoney {
   MerchantTaxAmount?: number | null;
   /** Promo diskon dari pusat — paid by Petope, not taken from the seller. */
   PlatformDiscountAmount?: number | null;
+  /** Packing the customer picked at checkout — the seller's in full, charged on top of TotalAmount. */
+  PackingName?: string | null;
+  PackingFeeAmount?: number | null;
 }
 
 const n = (v: number | null | undefined) => Number(v) || 0;
@@ -31,7 +34,7 @@ function Row({ label, value, tone, bold }: { label: string; value: string; tone?
 /**
  * What the customer paid and what the seller keeps for one order (same rules
  * as the backend's utils/sellerBalance.js): seller's share = price after the
- * tier discount − fee transaksi − admin fee; on older orders (no admin-fee
+ * tier discount − fee transaksi − admin fee + the packing fee; on older orders (no admin-fee
  * snapshot) the customer's PPN went to the seller too.
  */
 export function PriceBreakdownCard({ order, shippingCost }: { order: OrderMoney; shippingCost: number }) {
@@ -43,7 +46,9 @@ export function PriceBreakdownCard({ order, shippingCost }: { order: OrderMoney;
   const adminFee = n(order.MerchantServiceFeeAmount);
   const merchantTax = n(order.MerchantTaxAmount);
   const legacyTax = order.MerchantServiceFeePercent == null ? tax : 0;
-  const sellerNet = base + legacyTax - sellerFee - adminFee - merchantTax;
+  const packing = n(order.PackingFeeAmount);
+  const packingLabel = order.PackingName ? `Packing: ${order.PackingName}` : "Biaya packing";
+  const sellerNet = base + legacyTax - sellerFee - adminFee - merchantTax + packing;
   const promo = n(order.PlatformDiscountAmount);
   const appFee = n(order.AppFeeAmount);
 
@@ -63,8 +68,9 @@ export function PriceBreakdownCard({ order, shippingCost }: { order: OrderMoney;
             {tax > 0 && <Row label="PPN" value={formatCurrency(tax)} />}
             {appFee > 0 && <Row label="Biaya jasa aplikasi (Petope)" value={formatCurrency(appFee)} />}
             <Row label="Ongkir" value={formatCurrency(shippingCost)} />
+            {packing > 0 && <Row label={packingLabel} value={formatCurrency(packing)} />}
             {promo > 0 && <Row label="Promo Petope (ditanggung pusat)" value={`− ${formatCurrency(promo)}`} tone="minus" />}
-            <Row label="Total dibayar" value={formatCurrency(n(order.TotalAmount) + shippingCost - promo)} bold />
+            <Row label="Total dibayar" value={formatCurrency(n(order.TotalAmount) + shippingCost + packing - promo)} bold />
           </dl>
           {promo > 0 && (
             <p className="mt-2 text-[11px] text-ink-faint">Promo dibayar oleh Petope pusat — tidak mengurangi hak seller.</p>
@@ -81,6 +87,7 @@ export function PriceBreakdownCard({ order, shippingCost }: { order: OrderMoney;
             <Row label="Fee transaksi" value={`− ${formatCurrency(sellerFee)}`} tone="minus" />
             <Row label="Admin fee" value={`− ${formatCurrency(adminFee)}`} tone="minus" />
             {merchantTax > 0 && <Row label="PPN seller" value={`− ${formatCurrency(merchantTax)}`} tone="minus" />}
+            {packing > 0 && <Row label={packingLabel} value={`+ ${formatCurrency(packing)}`} />}
             <Row label="Total hak seller" value={formatCurrency(sellerNet)} bold />
           </dl>
           <p className="mt-2 text-[11px] text-ink-faint">Ongkir diteruskan ke kurir (Biteship), bukan bagian hak seller.</p>

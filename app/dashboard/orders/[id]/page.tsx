@@ -202,6 +202,9 @@ interface OrderDetail {
   MerchantServiceFeeAmount?: number | null;
   MerchantTaxAmount?: number | null;
   PlatformDiscountAmount?: number | null;
+  /** Packing the customer picked at checkout (Master Biaya Packing) — the fee is the seller's. */
+  PackingName?: string | null;
+  PackingFeeAmount?: number | null;
   /** Whole-package grams, set here by the merchant — drives the courier quote. */
   PackageWeight?: number | null;
   /** AI-design order from the cart waiting for the store to confirm its weight/price. */
@@ -537,6 +540,18 @@ export default function OrderDetailPage() {
                 <div className="col-span-2">
                   <p className="text-xs font-semibold text-ink-soft">Komentar Pelanggan</p>
                   <p className="mt-0.5 whitespace-pre-line text-ink">{order.RatingNotes}</p>
+                </div>
+              )}
+              {order.PackingName && (
+                <div className="col-span-2">
+                  <p className="text-xs font-semibold text-ink-soft">Packing dipilih customer</p>
+                  <p className="mt-0.5 inline-flex items-center gap-1.5 font-semibold text-ink">
+                    <PackageCheck className="size-4 text-brand-purple" />
+                    {order.PackingName}
+                    {Number(order.PackingFeeAmount) > 0 && (
+                      <span className="font-normal text-ink-soft">· {formatCurrency(Number(order.PackingFeeAmount))}</span>
+                    )}
+                  </p>
                 </div>
               )}
               {order.Notes && (

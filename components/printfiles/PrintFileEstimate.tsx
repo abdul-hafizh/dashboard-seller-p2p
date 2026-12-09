@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Box, Calculator, Loader2, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { apiFetch, ApiError } from "@/lib/api-client";
+import { useAuth } from "@/lib/auth-context";
 import { formatCurrency } from "@/lib/resources/format";
 
 // three.js only loads when someone opens the 3D view.
@@ -168,7 +169,12 @@ interface SlicerProfileOption {
   IsDefault: boolean;
   DefaultInfillPercent: number;
   SupportEnabled: boolean;
+  /** null = the admin's profile (every store); else the seller who owns it. */
+  OwnerId?: string | null;
+  OwnerName?: string;
 }
+
+const sameId = (a?: string | null, b?: string | null) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 
 /**
  * Which Setting Slicer profile the weight is computed with — the store or the
@@ -178,8 +184,14 @@ interface SlicerProfileOption {
 function SlicerProfilePicker({ printFileId, estimate: e }: { printFileId: string; estimate: PrintFileEstimateData }) {
   const { mutate } = useSWRConfig();
   const { data } = useSWR("slicer-settings/profiles", () => apiFetch<SlicerProfileOption[]>("slicer-settings/profiles"), { revalidateOnFocus: false });
+  const { isAdmin } = useAuth();
+  // The admin sees every store's profiles; a file only takes the admin's ones
+  // or its own store's (a seller's list already comes filtered).
+  const { data: merchantId } = useSWR(isAdmin ? ["print-file-merchant", printFileId] : null, () =>
+    apiFetch<{ MerchantId?: string }>(`print-files/${printFileId}`).then((r) => r.data?.MerchantId ?? null),
+  { revalidateOnFocus: false });
   const [saving, setSaving] = useState(false);
-  const profiles = data?.data ?? [];
+  const profiles = (data?.data ?? []).filter((p) => !isAdmin || !p.OwnerId || sameId(p.OwnerId, merchantId));
   const current = e.Profile?.Id ?? "";
   const known = profiles.some((p) => p.Id === current);
 
@@ -217,7 +229,8 @@ function SlicerProfilePicker({ printFileId, estimate: e }: { printFileId: string
           {profiles.map((p) => (
             <option key={p.Id} value={p.Id}>
               {p.Name}
-              {p.IsDefault ? " (default)" : ""} · infill {p.DefaultInfillPercent}%{p.SupportEnabled ? " · support" : ""}
+              {p.IsDefault ? " (default)" : ""}
+              {p.OwnerId ? ` [${isAdmin ? p.OwnerName ?? "seller" : "milik toko"}]` : ""} · infill {p.DefaultInfillPercent}%{p.SupportEnabled ? " · support" : ""}
             </option>
           ))}
         </select>

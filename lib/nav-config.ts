@@ -34,6 +34,7 @@ import {
   Hourglass,
   PencilRuler,
   LayoutList,
+  PackageOpen,
   type LucideIcon,
 } from "lucide-react";
 import { ROLE } from "./constants";
@@ -138,13 +139,15 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/dashboard/price-master", label: "Master Harga", icon: Tags, roles: [ROLE.SUPER_ADMIN] },
       // Accounting item codes the master harga's cells point at (and its material columns come from).
       { href: "/dashboard/item-codes", label: "Master Item Code", icon: ListOrdered, roles: [ROLE.SUPER_ADMIN] },
-      // Slicer set-up the AI design weight estimate assumes (infill, support, printer, material).
-      // Sellers see it (read-only) only when the admin ticks it in Manajemen Menu.
-      { href: "/dashboard/slicer-settings", label: "Setting Slicer", icon: SlidersHorizontal, roles: [ROLE.SUPER_ADMIN], sellerShareable: true },
+      // Slicer profiles the weight estimate assumes (infill, support, printer, material).
+      // Each seller manages its own profiles (and sees the admin's); the admin sees and edits all.
+      { href: "/dashboard/slicer-settings", label: "Setting Slicer", icon: SlidersHorizontal, roles: [ROLE.SUPER_ADMIN, ROLE.MERCHANT] },
       { href: "/dashboard/tax-fee-settings", label: "Pajak & Biaya Layanan", icon: Percent, roles: [ROLE.SUPER_ADMIN] },
       // Shipped orders the customer never confirmed complete themselves after N days.
       // Which kategori + colour type require the customer to tick jasa edit.
       { href: "/dashboard/edit-service-rules", label: "Aturan Jasa Edit", icon: PencilRuler, roles: [ROLE.SUPER_ADMIN] },
+      // Packings the customer picks at checkout, priced per range of package weight (the fee goes to the seller).
+      { href: "/dashboard/packing-fees", label: "Master Biaya Packing", icon: PackageOpen, roles: [ROLE.SUPER_ADMIN] },
       // Sellers are reminded on Telegram to ship a paid order within N days.
       { href: "/dashboard/order-ship-deadline", label: "Batas Kirim Seller", icon: Hourglass, roles: [ROLE.SUPER_ADMIN] },
       // What is cut from a return refund, and the return time limits.

@@ -42,8 +42,13 @@ export interface OperatingHours {
   TimeZone: string;
   TemporarilyClosed: boolean;
   ClosedNote: string | null;
+  /** Instant/same-day couriers are hidden this many minutes before closing. */
+  InstantCutoffMinutes?: number;
   Days: Record<DayKey, Session[]>;
 }
+
+const DEFAULT_INSTANT_CUTOFF = 60;
+const MAX_INSTANT_CUTOFF = 720;
 
 export interface OperatingStatus {
   Configured: boolean;
@@ -68,6 +73,7 @@ function defaultHours(): OperatingHours {
     TimeZone: "Asia/Jakarta",
     TemporarilyClosed: false,
     ClosedNote: null,
+    InstantCutoffMinutes: DEFAULT_INSTANT_CUTOFF,
     Days: { mon: weekday, tue: weekday, wed: weekday, thu: weekday, fri: weekday, sat: weekday, sun: [] },
   };
 }
@@ -75,7 +81,7 @@ function defaultHours(): OperatingHours {
 function withAllDays(hours: OperatingHours): OperatingHours {
   const days = { ...hours.Days };
   for (const d of DAYS) days[d.key] = days[d.key] ?? [];
-  return { ...hours, Days: days };
+  return { ...hours, InstantCutoffMinutes: hours.InstantCutoffMinutes ?? DEFAULT_INSTANT_CUTOFF, Days: days };
 }
 
 /** "Buka · tutup 17:00 WIB" / "Tutup · buka besok 08:00 WIB" pill. */
@@ -167,6 +173,10 @@ function OperatingHoursEditor({
 
   const validationError = (): string | null => {
     if (!enabled) return null;
+    const cutoff = hours.InstantCutoffMinutes;
+    if (cutoff === undefined || !Number.isInteger(cutoff) || cutoff < 0 || cutoff > MAX_INSTANT_CUTOFF) {
+      return `Batas pengiriman instan harus 0 - ${MAX_INSTANT_CUTOFF} menit.`;
+    }
     for (const d of DAYS) {
       for (const s of hours.Days[d.key]) {
         if (!s.Open || !s.Close) return `Lengkapi jam buka dan tutup hari ${d.label}.`;
@@ -224,6 +234,27 @@ function OperatingHoursEditor({
                   </option>
                 ))}
               </Select>
+            </div>
+            <div>
+              <FieldLabel htmlFor="op-instant">Pengiriman instan berhenti (menit sebelum tutup)</FieldLabel>
+              <Input
+                id="op-instant"
+                type="number"
+                min={0}
+                max={MAX_INSTANT_CUTOFF}
+                step={5}
+                value={Number.isFinite(hours.InstantCutoffMinutes) ? hours.InstantCutoffMinutes : ""}
+                onChange={(e) =>
+                  setHours((h) => ({
+                    ...h,
+                    InstantCutoffMinutes: e.target.value === "" ? Number.NaN : Number(e.target.value),
+                  }))
+                }
+              />
+              <p className="mt-1 text-xs text-ink-soft">
+                Kurir instan/same day (GoSend, GrabExpress) tidak ditampilkan ke customer saat toko tutup dan sejak
+                sekian menit sebelum tutup. Isi 0 agar tetap tampil sampai jam tutup.
+              </p>
             </div>
           </div>
 
