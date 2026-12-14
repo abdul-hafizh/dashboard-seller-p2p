@@ -76,6 +76,20 @@ export function ResourceTable({ config, toolbarExtra, filterRows, pageSizeOverri
 
   const closeModal = () => setModal(null);
 
+  // Some forms need more than the list row (config.loadRow, e.g. a product's variants).
+  const [opening, setOpening] = useState<string | null>(null);
+  const openEdit = async (row: Row) => {
+    if (!config.loadRow) return setModal({ mode: "edit", row });
+    setOpening(String(row[idKey]));
+    try {
+      setModal({ mode: "edit", row: await config.loadRow(row) });
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Gagal memuat data, coba lagi.");
+    } finally {
+      setOpening(null);
+    }
+  };
+
   const handleSubmit = async (payload: Record<string, unknown>) => {
     try {
       if (modal?.mode === "edit" && modal.row) {
@@ -190,8 +204,9 @@ export function ResourceTable({ config, toolbarExtra, filterRows, pageSizeOverri
                       <>
                       <button
                         type="button"
-                        onClick={() => setModal({ mode: "edit", row })}
-                        className="rounded-lg p-1.5 text-ink-soft transition-colors hover:bg-info/10 hover:text-info"
+                        onClick={() => openEdit(row)}
+                        disabled={opening === String(row[idKey])}
+                        className="rounded-lg p-1.5 text-ink-soft transition-colors hover:bg-info/10 hover:text-info disabled:opacity-50"
                         aria-label="Ubah"
                       >
                         <Pencil className="size-4" />

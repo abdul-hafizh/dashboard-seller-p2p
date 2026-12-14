@@ -14,7 +14,9 @@ export type FieldType =
   /** Several photos (array of upload paths), each croppable; the first is the main one. Initial value via initialFromRow. */
   | "images"
   /** Map pin for an address form — sets the form's Latitude/Longitude and fills its region pickers; not sent itself. */
-  | "location";
+  | "location"
+  /** Varian produk: rows of name / weight / stock / photo (components/products/ProductVariantsField). Initial value = row[name]. */
+  | "variants";
 
 export interface SelectOption {
   value: string | number;
@@ -55,6 +57,8 @@ export interface FieldConfig {
   maxImages?: number;
   /** Rendered under the field and updated as the user types — gets the form's current values. */
   liveHint?: (values: Record<string, unknown>) => ReactNode;
+  /** Hides the field while this returns true (its value is still sent). */
+  hiddenWhen?: (values: Record<string, unknown>) => boolean;
 }
 
 export interface ColumnConfig<T> {
@@ -91,4 +95,6 @@ export interface ResourceConfig<T = Record<string, unknown>> {
   rowActions?: (row: T) => ReactNode;
   /** View and filter only — no Tambah/Ubah/Hapus (e.g. admins on sellers' products). */
   readOnly?: boolean;
+  /** Loads the full row before the edit form opens, when the list row lacks fields the form needs (e.g. a product's variants). */
+  loadRow?: (row: T) => Promise<T>;
 }

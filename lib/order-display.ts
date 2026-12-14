@@ -8,6 +8,7 @@ export interface OrderDisplaySource {
   Customer?: { UserId?: string | null; User?: { Id?: string | null } | null } | null;
   Items?: Array<{
     Product?: { ProductName?: string | null; ThumbnailPath?: string | null } | null;
+    VariantName?: string | null;
     AIModel?: {
       ModelName?: string | null;
       Previews?: Array<{ PreviewPath?: string | null }> | null;
@@ -36,7 +37,7 @@ export function orderDisplay(order: OrderDisplaySource): OrderDisplay {
   if (product) {
     return {
       kind: "product",
-      title: product.ProductName?.trim() || "Produk",
+      title: `${product.ProductName?.trim() || "Produk"}${item?.VariantName ? ` (${item.VariantName})` : ""}`,
       thumbnailPath: product.ThumbnailPath || null,
     };
   }

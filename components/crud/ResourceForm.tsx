@@ -7,6 +7,7 @@ import type { FieldConfig } from "@/lib/resources/types";
 import { toDateTimeInputValue, toTimeInputValue } from "@/lib/resources/format";
 import { FormField } from "./FormFields";
 import { Button } from "@/components/ui/Button";
+import { variantRowsError, variantRowsFrom, type VariantRow } from "@/components/products/ProductVariantsField";
 
 type FormValues = Record<string, unknown>;
 
@@ -16,6 +17,16 @@ function buildSchema(fields: FieldConfig[]) {
     if (field.type === "location") continue;
     if (field.type === "boolean") {
       shape[field.name] = z.boolean().optional();
+      continue;
+    }
+    if (field.type === "variants") {
+      shape[field.name] = z
+        .array(z.any())
+        .optional()
+        .superRefine((rows, ctx) => {
+          const message = variantRowsError((rows ?? []) as VariantRow[]);
+          if (message) ctx.addIssue({ code: "custom", message });
+        });
       continue;
     }
     if (field.type === "multiselect") {
@@ -48,6 +59,8 @@ function buildDefaultValues(fields: FieldConfig[], initial?: Record<string, unkn
       values[field.name] = Boolean(raw);
     } else if (field.type === "multiselect" || field.type === "images") {
       values[field.name] = initial && field.initialFromRow ? field.initialFromRow(initial) : [];
+    } else if (field.type === "variants") {
+      values[field.name] = variantRowsFrom(raw);
     } else if (field.type === "time") {
       values[field.name] = toTimeInputValue(raw);
     } else if (field.type === "datetime") {
@@ -68,6 +81,14 @@ function toPayload(fields: FieldConfig[], values: FormValues): Record<string, un
       payload[field.name] = field.intBoolean ? (raw ? 1 : 0) : Boolean(raw);
     } else if (field.type === "multiselect" || field.type === "images") {
       payload[field.name] = Array.isArray(raw) ? raw : [];
+    } else if (field.type === "variants") {
+      payload[field.name] = ((raw as VariantRow[] | undefined) ?? []).map((r) => ({
+        Id: r.Id || null,
+        VariantName: r.VariantName.trim(),
+        Weight: Number(r.Weight),
+        Stock: r.Stock === "" ? 0 : Number(r.Stock),
+        ImagePath: r.ImagePath || null,
+      }));
     } else if (field.type === "number") {
       payload[field.name] = raw === "" || raw === undefined ? null : Number(raw);
     } else if (field.type === "datetime") {
@@ -78,6 +99,12 @@ function toPayload(fields: FieldConfig[], values: FormValues): Record<string, un
     }
   }
   return payload;
+}
+
+/** Hides its field while field.hiddenWhen(values) is true. */
+function HideWhen({ control, when, children }: { control: Control<FormValues>; when: NonNullable<FieldConfig["hiddenWhen"]>; children: React.ReactNode }) {
+  const values = useWatch({ control }) as FormValues;
+  return when(values) ? null : <>{children}</>;
 }
 
 /** A field's liveHint, re-rendered on its own as the form values change. */
@@ -114,12 +141,21 @@ export function ResourceForm({ fields, initialValues, submitLabel, onSubmit, onC
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-      {fields.map((field) => (
-        <div key={field.name}>
-          <FormField field={field} register={register} errors={errors} watch={watch} setValue={setValue} />
-          {field.liveHint && <LiveHint control={control} render={field.liveHint} />}
-        </div>
-      ))}
+      {fields.map((field) => {
+        const body = (
+          <div key={field.name}>
+            <FormField field={field} register={register} errors={errors} watch={watch} setValue={setValue} />
+            {field.liveHint && <LiveHint control={control} render={field.liveHint} />}
+          </div>
+        );
+        return field.hiddenWhen ? (
+          <HideWhen key={field.name} control={control} when={field.hiddenWhen}>
+            {body}
+          </HideWhen>
+        ) : (
+          body
+        );
+      })}
 
       <div className="mt-2 flex justify-end gap-2">
         <Button type="button" variant="outline" onClick={onCancel} disabled={isSubmitting}>

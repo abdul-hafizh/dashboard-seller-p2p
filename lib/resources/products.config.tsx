@@ -5,6 +5,10 @@ import { ImageOff, Star, Store } from "lucide-react";
 import { WeightPriceHint } from "@/components/pricing/WeightPriceHint";
 import { ProductTermsNotice } from "@/components/products/ProductTermsNotice";
 import { formatGrams } from "@/lib/order-weight";
+import { apiFetch } from "@/lib/api-client";
+
+/** The form hides the product's own weight/stock while it has variants (they're set per variant). */
+const hasVariantRows = (v: Record<string, unknown>) => Array.isArray(v.Variants) && v.Variants.length > 0;
 
 /** Only the seller manages their products (always under their own store); admins view and filter only. */
 export function buildProductsConfig(isAdmin: boolean): ResourceConfig {
@@ -13,6 +17,8 @@ export function buildProductsConfig(isAdmin: boolean): ResourceConfig {
     endpoint: "products",
     exportPath: "products/export",
     readOnly: isAdmin,
+    // The list has no variant details — the edit form loads the product itself.
+    loadRow: async (row) => (await apiFetch<Record<string, unknown>>(`products/${row.Id}`)).data,
     periodFilter: "Tanggal produk ditambahkan",
     title: "Produk",
     formTitle: "Produk Jadi",
@@ -73,14 +79,26 @@ export function buildProductsConfig(isAdmin: boolean): ResourceConfig {
       {
         key: "Weight",
         label: "Berat",
-        render: (r) => <span className="whitespace-nowrap">{formatGrams(r.Weight as number | null)}</span>,
+        render: (r) =>
+          r.HasVariants ? (
+            <Badge tone="info">{Number(r.VariantCount ?? 0)} varian</Badge>
+          ) : (
+            <span className="whitespace-nowrap">{formatGrams(r.Weight as number | null)}</span>
+          ),
       },
       {
         key: "Price",
         label: "Harga",
+        // With variants: cheapest – most expensive.
         render: (r) =>
           r.Price != null ? (
-            formatCurrency(r.Price)
+            r.HasVariants && r.PriceMax != null && Number(r.PriceMax) > Number(r.Price) ? (
+              <span className="whitespace-nowrap">
+                {formatCurrency(r.Price)} – {formatCurrency(r.PriceMax)}
+              </span>
+            ) : (
+              formatCurrency(r.Price)
+            )
           ) : (
             <span className="text-xs font-semibold text-brand-orange-deep">Belum ada harga</span>
           ),
@@ -146,6 +164,7 @@ export function buildProductsConfig(isAdmin: boolean): ResourceConfig {
         placeholder: "250",
         helpText: "Menentukan harga dan ongkos kirim. Produk baru bisa dipublikasikan setelah bahan & berat diisi dan admin sudah mengisi harganya.",
         liveHint: (v) => <WeightPriceHint material={v.MaterialName} weight={v.Weight} />,
+        hiddenWhen: hasVariantRows,
       },
       {
         name: "ColorType",
@@ -158,7 +177,8 @@ export function buildProductsConfig(isAdmin: boolean): ResourceConfig {
         ],
         helpText: "Pilih salah satu: produk dicetak dengan satu warna filamen atau beberapa warna.",
       },
-      { name: "Stock", label: "Stok", type: "number", placeholder: "10", defaultValue: 0 },
+      { name: "Variants", label: "Varian Produk", type: "variants" },
+      { name: "Stock", label: "Stok", type: "number", placeholder: "10", defaultValue: 0, hiddenWhen: hasVariantRows },
       { name: "IsPublished", label: "Publikasikan produk ini", type: "boolean", defaultValue: false, intBoolean: true },
     ],
   };

@@ -10,6 +10,8 @@ export type ItemCategory = (typeof ITEM_CATEGORIES)[keyof typeof ITEM_CATEGORIES
 interface CategorizableItem {
   ProductId?: string | null;
   Product?: { ProductName?: string | null } | null;
+  /** Varian produk ordered (snapshot), e.g. "Merah". */
+  VariantName?: string | null;
   AIModelId?: string | null;
   /** Only its Job.UserId (when loaded) is read. */
   AIModel?: object | null;
@@ -33,8 +35,10 @@ export function itemCategory(item: CategorizableItem | null | undefined, custome
   return ITEM_CATEGORIES.PRINT_FILE;
 }
 
-/** The product's name for ready-made goods, otherwise the category itself. */
+/** The product's name (+ " (Varian)") for ready-made goods, otherwise the category itself. */
 export function itemDisplayName(item: CategorizableItem | null | undefined, customerUserId?: string | null): string {
   const category = itemCategory(item, customerUserId);
-  return category === ITEM_CATEGORIES.READY ? item?.Product?.ProductName?.trim() || category : category;
+  if (category !== ITEM_CATEGORIES.READY) return category;
+  const name = item?.Product?.ProductName?.trim() || category;
+  return item?.VariantName ? `${name} (${item.VariantName})` : name;
 }
