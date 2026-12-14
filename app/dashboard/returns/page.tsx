@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import useSWR from "swr";
 import { toast } from "sonner";
-import { Undo2, CheckCircle2, XCircle, Banknote, Search, PackageCheck, Settings2, Truck } from "lucide-react";
+import { Undo2, CheckCircle2, XCircle, Banknote, Search, PackageCheck, Settings2, Truck, MessageCircle, Info } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -22,9 +22,38 @@ import { ExportButton } from "@/components/ui/ExportButton";
 
 // Pengembalian (retur): the customer asks from the app; the store (or an
 // admin) approves or rejects; the customer sends the item back (own courier,
-// own cost) and enters the resi; the store confirms it arrived; an admin
-// transfers the money back (paid without shipping, minus the Pengaturan Retur
-// cuts) and marks it "Dana Dikembalikan". See api-meshy OrderReturnController.
+// own cost) and enters the resi; the store confirms it arrived; the store
+// transfers the money back itself and marks it "Dana Dikembalikan" with the
+// transfer details (an admin can too). See api-meshy OrderReturnController.
+//
+// DOKU payout isn't available yet, so the refund is settled between the
+// customer and the store over chat (the app tells the customer the same); the
+// store's balance then gets the refund back (sellerBalance RefundCredit).
+
+/** Waiting for the money to go back to the customer. */
+const awaitingRefund = (r: { Status: ReturnStatus; ReturnShippingRequired?: boolean | null }) =>
+  r.Status === "ITEM_RECEIVED" || (r.Status === "APPROVED" && !r.ReturnShippingRequired);
+
+function RefundViaChatBanner({ isAdmin }: { isAdmin: boolean }) {
+  return (
+    <div className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-900">
+      <Info className="mt-0.5 size-4 shrink-0" />
+      <div className="space-y-1">
+        <p className="font-bold">Pengembalian dana dilakukan manual melalui chat</p>
+        <p>
+          Payout DOKU belum tersedia, jadi dana retur tidak dikirim otomatis. Customer wajib menghubungi toko melalui chat untuk
+          pengembalian dana. Toko mentransfer dana ke rekening customer dan mengirim bukti transfernya di chat.
+          {isAdmin
+            ? " Toko menandai \"Dana Dikembalikan\" sendiri; nominalnya otomatis diganti ke saldo hasil jualan toko."
+            : " Setelah transfer, tekan \"Dana Dikembalikan\" dan isi keterangan transfernya. Nominal yang Anda transfer otomatis diganti ke saldo hasil jualan (bisa dicairkan)."}
+        </p>
+        <Link href="/dashboard/chat" className="inline-flex items-center gap-1 font-semibold underline underline-offset-2">
+          <MessageCircle className="size-3.5" /> Buka Chat
+        </Link>
+      </div>
+    </div>
+  );
+}
 
 type ReturnStatus = "REQUESTED" | "APPROVED" | "ITEM_SHIPPED" | "ITEM_RECEIVED" | "REJECTED" | "REFUNDED";
 
@@ -120,8 +149,8 @@ export default function ReturnsPage() {
           <h1 className="text-xl font-extrabold text-ink">Pengembalian</h1>
           <p className="text-sm text-ink-soft">
             {isAdmin
-              ? "Pengajuan pengembalian dari customer. Setelah toko menerima barang retur (atau tidak ada barang yang perlu dikirim balik), transfer dana ke customer lalu tandai \"Dana Dikembalikan\"."
-              : "Pengajuan pengembalian dari customer untuk pesanan tokomu. Setujui atau tolak dengan alasan yang jelas. Setelah disetujui, customer mengirim balik barang dengan ongkir sendiri — tekan \"Barang Diterima\" saat paketnya sampai."}
+              ? "Pengajuan pengembalian dari customer. Setelah toko menerima barang retur (atau tidak ada barang yang perlu dikirim balik), toko mentransfer dana ke customer lalu menandai \"Dana Dikembalikan\"."
+              : "Pengajuan pengembalian dari customer untuk pesanan tokomu. Setujui atau tolak dengan alasan yang jelas. Setelah disetujui, customer mengirim balik barang dengan ongkir sendiri — tekan \"Barang Diterima\" saat paketnya sampai, transfer dananya ke customer, lalu tekan \"Dana Dikembalikan\"."}
           </p>
         </div>
         {isAdmin && (
@@ -132,6 +161,8 @@ export default function ReturnsPage() {
           </Link>
         )}
       </div>
+
+      <RefundViaChatBanner isAdmin={isAdmin} />
 
       <Card>
         <CardHeader className="flex flex-wrap items-center justify-between gap-3">
@@ -196,6 +227,20 @@ export default function ReturnsPage() {
 
                   <RefundDetails r={r} />
 
+                  {awaitingRefund(r) && (
+                    <p className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
+                      <MessageCircle className="mt-0.5 size-3.5 shrink-0" />
+                      <span>
+                        Menunggu pengembalian dana {formatCurrency(Number(r.RefundAmount ?? 0))} ke {r.Customer?.FullName ?? "customer"}. Toko
+                        mentransfer dananya (minta nomor rekening customer lewat{" "}
+                        <Link href="/dashboard/chat" className="font-semibold underline underline-offset-2">
+                          chat
+                        </Link>
+                        ), lalu tekan &quot;Dana Dikembalikan&quot; — nominalnya diganti ke saldo toko.
+                      </span>
+                    </p>
+                  )}
+
                   {r.ReturnTrackingNumber && (
                     <p className="mt-3 flex flex-wrap items-center gap-1.5 text-sm text-ink">
                       <Truck className="size-4 text-ink-soft" />
@@ -240,7 +285,7 @@ export default function ReturnsPage() {
                         <PackageCheck className="size-4" /> Barang Diterima
                       </Button>
                     )}
-                    {isAdmin && r.CanRefund && (
+                    {r.CanRefund && (
                       <Button size="sm" type="button" onClick={() => setAction({ kind: "refund", row: r })}>
                         <Banknote className="size-4" /> Dana Dikembalikan
                       </Button>
@@ -305,7 +350,7 @@ const ACTION_TEXT = {
     button: "Barang Diterima",
     note: "Catatan kondisi barang (opsional)",
     placeholder: "Contoh: barang diterima lengkap, kondisi sesuai foto",
-    done: "Barang retur ditandai diterima. Admin akan mengirim dananya ke customer.",
+    done: "Barang retur ditandai diterima. Transfer dana ke customer, lalu tekan \"Dana Dikembalikan\".",
     required: false,
   },
   reject: {
@@ -319,10 +364,10 @@ const ACTION_TEXT = {
   refund: {
     title: "Tandai Dana Dikembalikan",
     button: "Simpan",
-    note: "Keterangan transfer (opsional)",
-    placeholder: "Contoh: transfer BCA, ref. 1234567",
-    done: "Dana pengembalian ditandai sudah dikirim",
-    required: false,
+    note: "Keterangan transfer (bank tujuan dan no. referensi)",
+    placeholder: "Contoh: transfer BCA ke a.n. Budi, ref. 1234567",
+    done: "Dana pengembalian ditandai sudah dikirim. Nominalnya diganti ke saldo toko.",
+    required: true,
   },
 } as const;
 
@@ -358,8 +403,8 @@ function ActionModal({ action, onClose, onDone }: { action: Action; onClose: () 
         {action.kind === "approve" && (
           <p className="rounded-xl bg-surface-muted/60 p-3 text-sm text-ink-soft">
             {r.ReturnShippingRequired
-              ? "Customer akan diminta mengirim balik barang ke alamat tokomu dengan ongkir sendiri. Tekan \"Barang Diterima\" setelah paketnya sampai — baru setelah itu admin Petope mengembalikan dananya. Pesanan ini tidak masuk saldo penjualan toko."
-              : "Barang tidak diterima customer, jadi tidak ada yang dikirim balik. Dana dikembalikan ke customer oleh admin Petope, dan pesanan ini tidak masuk saldo penjualan toko."}
+              ? "Customer akan diminta mengirim balik barang ke alamat tokomu dengan ongkir sendiri. Tekan \"Barang Diterima\" setelah paketnya sampai. Setelah itu toko mentransfer dana ke customer (payout DOKU belum tersedia) dan nominalnya diganti ke saldo toko. Penjualan pesanan ini tidak masuk saldo."
+              : "Barang tidak diterima customer, jadi tidak ada yang dikirim balik. Customer akan menghubungi tokomu melalui chat untuk pengembalian dana; toko yang mentransfer (payout DOKU belum tersedia) dan nominalnya diganti ke saldo toko. Penjualan pesanan ini tidak masuk saldo."}
           </p>
         )}
         {action.kind === "receive" && (
@@ -370,7 +415,9 @@ function ActionModal({ action, onClose, onDone }: { action: Action; onClose: () 
         )}
         {action.kind === "refund" && (
           <p className="rounded-xl bg-surface-muted/60 p-3 text-sm text-ink-soft">
-            Pastikan dana {formatCurrency(Number(r.RefundAmount ?? 0))} sudah ditransfer ke {r.Customer?.FullName ?? "customer"}.
+            Pastikan dana {formatCurrency(Number(r.RefundAmount ?? 0))} sudah ditransfer ke rekening {r.Customer?.FullName ?? "customer"} dan bukti
+            transfernya sudah dikirim di chat. Setelah disimpan, nominal ini diganti ke saldo hasil jualan toko. Customer akan diberi tahu dan
+            bisa melapor ke admin jika dana belum diterima.
           </p>
         )}
         <div>

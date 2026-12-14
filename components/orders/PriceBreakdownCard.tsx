@@ -18,6 +18,10 @@ export interface OrderMoney {
   /** Packing the customer picked at checkout — the seller's in full, charged on top of TotalAmount. */
   PackingName?: string | null;
   PackingFeeAmount?: number | null;
+  /** Service charge the customer pays Petope (% of price after discount) and its PPN — in TotalAmount. */
+  ServiceChargePercent?: number | string | null;
+  ServiceChargeAmount?: number | null;
+  ServiceChargeTaxAmount?: number | null;
 }
 
 const n = (v: number | null | undefined) => Number(v) || 0;
@@ -51,6 +55,9 @@ export function PriceBreakdownCard({ order, shippingCost }: { order: OrderMoney;
   const sellerNet = base + legacyTax - sellerFee - adminFee - merchantTax + packing;
   const promo = n(order.PlatformDiscountAmount);
   const appFee = n(order.AppFeeAmount);
+  const serviceCharge = n(order.ServiceChargeAmount);
+  const serviceChargeTax = n(order.ServiceChargeTaxAmount);
+  const serviceChargePercent = Number(order.ServiceChargePercent) || 0;
 
   return (
     <Card>
@@ -66,6 +73,13 @@ export function PriceBreakdownCard({ order, shippingCost }: { order: OrderMoney;
             <Row label="Subtotal produk" value={formatCurrency(subtotal)} />
             {discount > 0 && <Row label="Diskon membership" value={`− ${formatCurrency(discount)}`} tone="minus" />}
             {tax > 0 && <Row label="PPN" value={formatCurrency(tax)} />}
+            {serviceCharge > 0 && (
+              <Row
+                label={`Service charge${serviceChargePercent > 0 ? ` (${String(serviceChargePercent).replace(".", ",")}%)` : ""}`}
+                value={formatCurrency(serviceCharge)}
+              />
+            )}
+            {serviceChargeTax > 0 && <Row label="PPN service charge" value={formatCurrency(serviceChargeTax)} />}
             {appFee > 0 && <Row label="Biaya jasa aplikasi (Petope)" value={formatCurrency(appFee)} />}
             <Row label="Ongkir" value={formatCurrency(shippingCost)} />
             {packing > 0 && <Row label={packingLabel} value={formatCurrency(packing)} />}
@@ -75,8 +89,14 @@ export function PriceBreakdownCard({ order, shippingCost }: { order: OrderMoney;
           {promo > 0 && (
             <p className="mt-2 text-[11px] text-ink-faint">Promo dibayar oleh Petope pusat — tidak mengurangi hak seller.</p>
           )}
-          {appFee > 0 && (
-            <p className="mt-2 text-[11px] text-ink-faint">Biaya jasa aplikasi masuk ke Petope — bukan bagian hak seller.</p>
+          {(appFee > 0 || serviceCharge > 0) && (
+            <p className="mt-2 text-[11px] text-ink-faint">
+              {serviceCharge > 0 && appFee > 0
+                ? "Service charge (dan PPN-nya) serta biaya jasa aplikasi masuk ke Petope — bukan bagian hak seller."
+                : serviceCharge > 0
+                  ? "Service charge (dan PPN-nya) masuk ke Petope — bukan bagian hak seller."
+                  : "Biaya jasa aplikasi masuk ke Petope — bukan bagian hak seller."}
+            </p>
           )}
         </div>
         <div>

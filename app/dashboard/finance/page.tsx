@@ -57,6 +57,9 @@ interface FinanceReport {
     SellerFee: number;
     MerchantServiceFee?: number;
     CustomerServiceFee?: number;
+    /** Service charge customers paid (Petope's income) and the PPN on it (in TaxToRemit). */
+    CustomerServiceCharge?: number;
+    CustomerServiceChargeTax?: number;
     MerchantTax?: number;
     /** Hak seller — completed orders only. */
     OwedToSellers: number;
@@ -71,7 +74,7 @@ interface FinanceReport {
     TotalCollected: number;
     GatewayIncoming: number;
   };
-  Payouts?: { Earned: number; PaidOut: number; Pending: number; Available: number; InProgress: number };
+  Payouts?: { Earned: number; PaidOut: number; Pending: number; Available: number; InProgress: number; RefundCredit?: number };
   Shipping?: { CustomerPayments: number; TopUps: number; CourierCharges: number; BiteshipBalance: number; Margin: number };
   Tokens?: {
     Orders: number;
@@ -198,7 +201,7 @@ export default function FinancePage() {
                     icon={Landmark}
                     label="Pendapatan Petope"
                     value={formatCurrency(platform.Income)}
-                    hint="Biaya layanan + fee transaksi dari seller + token − subsidi promo, sebelum potongan DOKU / Google"
+                    hint="Biaya layanan + fee transaksi dari seller + service charge customer + token − subsidi promo, sebelum potongan DOKU / Google"
                     emphasis
                   />
                   <Stat
@@ -226,6 +229,10 @@ export default function FinancePage() {
                       <div className="flex justify-between">
                         <dt className="text-ink-soft">Biaya layanan dari seller</dt>
                         <dd className="font-semibold text-ink">{formatCurrency(platform.ServiceFee)}</dd>
+                      </div>
+                      <div className="flex justify-between">
+                        <dt className="text-ink-soft">Service charge dari customer (tanpa PPN)</dt>
+                        <dd className="font-semibold text-ink">{formatCurrency(platform.CustomerServiceCharge ?? 0)}</dd>
                       </div>
                       <div className="flex justify-between">
                         <dt className="text-ink-soft">Token via DOKU · {tokens.Gateway.Orders} trx · {tokens.Gateway.Tokens.toLocaleString("id-ID")} token</dt>
@@ -270,6 +277,12 @@ export default function FinancePage() {
                         <dt className="text-ink-soft">PPN untuk disetor</dt>
                         <dd className="text-ink">− {formatCurrency(platform.TaxToRemit)}</dd>
                       </div>
+                      {(platform.CustomerServiceChargeTax ?? 0) > 0 && (
+                        <div className="flex justify-between pl-3 text-xs">
+                          <dt className="text-ink-faint">termasuk PPN service charge</dt>
+                          <dd className="text-ink-faint">{formatCurrency(platform.CustomerServiceChargeTax)}</dd>
+                        </div>
+                      )}
                     </dl>
                     {report.Payouts && (
                       <div className="mt-3 border-t border-border pt-3">
@@ -277,6 +290,9 @@ export default function FinancePage() {
                         <dl className="space-y-1.5">
                           <div className="flex justify-between"><dt className="text-ink-soft">Sudah ditransfer</dt><dd className="text-ink">{formatCurrency(report.Payouts.PaidOut)}</dd></div>
                           <div className="flex justify-between"><dt className="text-ink-soft">Menunggu transfer</dt><dd className="text-brand-orange-deep">{formatCurrency(report.Payouts.Pending)}</dd></div>
+                          {(report.Payouts.RefundCredit ?? 0) > 0 && (
+                            <div className="flex justify-between"><dt className="text-ink-soft">termasuk penggantian dana retur (ditransfer seller)</dt><dd className="text-ink">{formatCurrency(report.Payouts.RefundCredit ?? 0)}</dd></div>
+                          )}
                           <div className="flex justify-between"><dt className="text-ink-soft">Saldo seller belum diajukan</dt><dd className="text-ink">{formatCurrency(report.Payouts.Available)}</dd></div>
                         </dl>
                         <Link href="/dashboard/payouts" className="mt-1 inline-block text-xs font-semibold text-brand-purple">Buka Pencairan Dana →</Link>

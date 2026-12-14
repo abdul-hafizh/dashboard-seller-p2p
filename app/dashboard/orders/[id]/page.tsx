@@ -13,7 +13,6 @@ import { Badge } from "@/components/ui/Badge";
 import { TierBadge } from "@/components/customers/TierBadge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { Select } from "@/components/ui/Select";
 import { FullPageSpinner } from "@/components/ui/Spinner";
 import { formatCurrency, formatDate, formatDateTime } from "@/lib/resources/format";
 import { ITEM_CATEGORIES, itemCategory, itemDisplayName } from "@/lib/item-category";
@@ -182,9 +181,21 @@ interface TrackingHistoryEntry {
   images?: string[];
 }
 
+// Shipment.Status buckets in words (same as api-meshy utils/trackingText).
+const SHIPMENT_STATUS_LABEL: Record<string, string> = {
+  PENDING: "Menunggu Kurir",
+  SHIPPED: "Sudah Dijemput Kurir",
+  IN_TRANSIT: "Dalam Perjalanan",
+  DELIVERED: "Sudah Diterima",
+  CANCELLED: "Dibatalkan",
+  RETURNED: "Dikembalikan ke Toko",
+};
+
 interface TrackingResult {
   status: string;
+  statusLabel?: string;
   biteshipStatus: string;
+  biteshipStatusLabel?: string;
   history: TrackingHistoryEntry[];
 }
 
@@ -205,6 +216,9 @@ interface OrderDetail {
   /** Packing the customer picked at checkout (Master Biaya Packing) — the fee is the seller's. */
   PackingName?: string | null;
   PackingFeeAmount?: number | null;
+  ServiceChargePercent?: number | string | null;
+  ServiceChargeAmount?: number | null;
+  ServiceChargeTaxAmount?: number | null;
   /** Whole-package grams, set here by the merchant — drives the courier quote. */
   PackageWeight?: number | null;
   /** AI-design order from the cart waiting for the store to confirm its weight/price. */
@@ -284,8 +298,6 @@ export default function OrderDetailPage() {
     apiFetch<OrderStatus[]>("order-statuses", { query: { limit: 200 } }),
   );
 
-  const [nextStatusId, setNextStatusId] = useState<string>("");
-  const [updating, setUpdating] = useState(false);
   const [expiredPreviews, setExpiredPreviews] = useState<Set<string>>(new Set());
   // Print weight per item + material → price from the admin's Master Harga.
   const [itemWeightInput, setItemWeightInput] = useState<string>("");
@@ -343,21 +355,6 @@ export default function OrderDetailPage() {
       toast.error(error instanceof Error ? error.message : "Gagal mengunduh invoice.");
     } finally {
       setDownloadingInvoice(false);
-    }
-  };
-
-  const updateStatus = async () => {
-    if (!nextStatusId) return;
-    setUpdating(true);
-    try {
-      await apiFetch(`orders/${orderId}`, { method: "PUT", json: { StatusId: Number(nextStatusId) } });
-      toast.success("Status pesanan berhasil diperbarui");
-      setNextStatusId("");
-      mutate();
-    } catch (error) {
-      toast.error(error instanceof ApiError ? error.message : "Gagal memperbarui status.");
-    } finally {
-      setUpdating(false);
     }
   };
 
@@ -885,7 +882,7 @@ export default function OrderDetailPage() {
                       {isPickup
                         ? ({ SHIPPED: "Siap Diambil", DELIVERED: "Sudah Diambil" } as Record<string, string>)[shipment.Status ?? ""] ??
                           "Disiapkan"
-                        : (shipment.Status ?? "PENDING")}
+                        : (SHIPMENT_STATUS_LABEL[shipment.Status ?? "PENDING"] ?? shipment.Status)}
                     </Badge>
                     {!isPickup && collectionMethodLabel(shipment.CollectionMethod) && (
                       <p className="text-xs text-ink-soft">Serah ke kurir: {collectionMethodLabel(shipment.CollectionMethod)}</p>
@@ -929,7 +926,8 @@ export default function OrderDetailPage() {
                     {tracking[shipment.Id] && (
                       <div className="mt-1 flex flex-col gap-2 border-t border-border pt-2">
                         <p className="text-xs font-semibold text-ink-soft">
-                          Status Biteship: <span className="text-ink">{tracking[shipment.Id].biteshipStatus}</span>
+                          Status kurir:{" "}
+                          <span className="text-ink">{tracking[shipment.Id].biteshipStatusLabel ?? tracking[shipment.Id].biteshipStatus}</span>
                         </p>
                         {tracking[shipment.Id].history.length > 0 ? (
                           <ol className="flex flex-col gap-2">
@@ -1035,26 +1033,6 @@ export default function OrderDetailPage() {
           </Card>
           )}
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <FileText className="size-4" /> Ubah Status
-              </CardTitle>
-            </CardHeader>
-            <CardBody className="flex flex-col gap-3">
-              <Select value={nextStatusId} onChange={(e) => setNextStatusId(e.target.value)}>
-                <option value="">Pilih status baru...</option>
-                {statuses.map((s) => (
-                  <option key={s.Id} value={s.Id}>
-                    {s.Name}
-                  </option>
-                ))}
-              </Select>
-              <Button onClick={updateStatus} loading={updating} disabled={!nextStatusId}>
-                Perbarui Status
-              </Button>
-            </CardBody>
-          </Card>
         </div>
       </div>
     </div>

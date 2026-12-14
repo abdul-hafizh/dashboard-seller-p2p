@@ -18,6 +18,10 @@ interface TaxAndFees {
   sellerFeeAmount: number;
   minPayoutAmount: number;
   customerAppFeeAmount: number;
+  /** Service charge the customer pays Petope (% of price after discount, PPN on top). */
+  customerServiceChargePercent?: number;
+  /** False until scripts/add-order-service-charge.js has run on the server. */
+  serviceChargeReady?: boolean;
 }
 
 export default function TaxFeeSettingsPage() {
@@ -27,6 +31,8 @@ export default function TaxFeeSettingsPage() {
   const [sellerFeeAmountDraft, setSellerFeeAmountDraft] = useState("");
   const [minPayoutDraft, setMinPayoutDraft] = useState("");
   const [appFeeDraft, setAppFeeDraft] = useState("");
+  const [serviceChargeDraft, setServiceChargeDraft] = useState("");
+  const [serviceChargeReady, setServiceChargeReady] = useState(true);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -39,6 +45,8 @@ export default function TaxFeeSettingsPage() {
       setSellerFeeAmountDraft(String(res.data.sellerFeeAmount ?? 0));
       setMinPayoutDraft(String(res.data.minPayoutAmount ?? 50000));
       setAppFeeDraft(String(res.data.customerAppFeeAmount ?? 0));
+      setServiceChargeDraft(String(res.data.customerServiceChargePercent ?? 0));
+      setServiceChargeReady(res.data.serviceChargeReady !== false);
     } catch (error) {
       toast.error(error instanceof ApiError ? error.message : "Gagal memuat pengaturan pajak & biaya layanan.");
     } finally {
@@ -73,6 +81,11 @@ export default function TaxFeeSettingsPage() {
       toast.error("Biaya jasa aplikasi harus berupa nominal Rupiah (0 atau lebih).");
       return;
     }
+    const customerServiceChargePercent = Number(serviceChargeDraft);
+    if (!Number.isFinite(customerServiceChargePercent) || customerServiceChargePercent < 0 || customerServiceChargePercent > 100) {
+      toast.error("Service charge harus antara 0 - 100%.");
+      return;
+    }
     const minPayoutAmount = Number(minPayoutDraft);
     if (!Number.isFinite(minPayoutAmount) || minPayoutAmount < 0) {
       toast.error("Minimal pencairan tidak valid.");
@@ -81,7 +94,15 @@ export default function TaxFeeSettingsPage() {
 
     setSaving(true);
     try {
-      await apiFetch("system-settings/tax-and-fees", { method: "PUT", json: { taxPercent, serviceFeePercent, sellerFeeAmount, minPayoutAmount, customerAppFeeAmount } });
+      await apiFetch("system-settings/tax-and-fees", { method: "PUT", json: {
+          taxPercent,
+          serviceFeePercent,
+          sellerFeeAmount,
+          minPayoutAmount,
+          customerAppFeeAmount,
+          customerServiceChargePercent,
+        },
+      });
       toast.success("Pengaturan pajak & biaya layanan berhasil disimpan.");
       await load();
     } catch (error) {
@@ -204,6 +225,33 @@ export default function TaxFeeSettingsPage() {
                   step="500"
                   value={appFeeDraft}
                   onChange={(e) => setAppFeeDraft(e.target.value)}
+                  className="max-w-xs"
+                />
+              </div>
+              <div className="flex flex-col gap-2 border-t border-border pt-5">
+                <FieldLabel className="flex items-center gap-1.5">
+                  <Percent className="size-4" /> Service Charge Customer (%)
+                </FieldLabel>
+                <p className="text-xs text-ink-soft">
+                  Persentase dari <b>harga barang setelah diskon</b> yang dibayar <b>customer kepada Petope</b> di setiap pesanan,
+                  ditambah <b>PPN</b> sesuai persentase pajak di atas. Tidak dihitung dari ongkir, packing, atau biaya jasa aplikasi,
+                  tidak berlaku untuk pembelian token AI, dan bukan bagian hak seller. Tampil di checkout aplikasi, detail pesanan,
+                  dan invoice customer maupun seller. Isi 0 untuk menonaktifkan. Contoh: 5% dari Rp 100.000 → service charge Rp 5.000
+                  + PPN Rp 550. Berlaku untuk pesanan baru dan harga yang dihitung ulang.
+                </p>
+                {!serviceChargeReady && (
+                  <p className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
+                    Kolom service charge belum ada di database. Jalankan <code>node scripts/add-order-service-charge.js</code> di
+                    server backend lalu restart backend sebelum mengisi nilai di atas 0.
+                  </p>
+                )}
+                <Input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step="0.1"
+                  value={serviceChargeDraft}
+                  onChange={(e) => setServiceChargeDraft(e.target.value)}
                   className="max-w-xs"
                 />
               </div>
