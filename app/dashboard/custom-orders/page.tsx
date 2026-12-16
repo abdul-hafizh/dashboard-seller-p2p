@@ -25,6 +25,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Spinner } from "@/components/ui/Spinner";
 import { ITEM_CATEGORIES } from "@/lib/item-category";
 import { ColorTypeSelect } from "@/components/orders/ColorTypeSelect";
+import { useEditServiceFees } from "@/lib/use-edit-service-fees";
 
 interface PrintFileRow {
   Id: string;
@@ -154,7 +155,6 @@ export default function CustomOrdersPage() {
     packageWeight: "1",
     shippingAddressId: "",
     notes: "",
-    editServiceFee: "",
     sendToChat: true,
   });
   // Biteship rates for the chosen address + package weight. No rate picked =
@@ -178,9 +178,10 @@ export default function CustomOrdersPage() {
     () => apiFetch<PrintFileRow[]>("print-files", { query: { customerUserId: selectedCustomer!.Id, unlinked: 1 } }),
   );
   const customerFiles = filesData?.data ?? [];
-  // A picked file asked for jasa edit: the store must price it before the order is made.
-  const editRequested = customerFiles.some((f) => f.EditServiceRequested && selectedFileIds.includes(f.Id));
-  const editFee = Math.round(Number(form.editServiceFee));
+  // Picked files with jasa edit: the admin's price per file, added by the server.
+  const fees = useEditServiceFees();
+  const editCount = customerFiles.filter((f) => f.EditServiceRequested && selectedFileIds.includes(f.Id)).length;
+  const editFee = fees.printFile * editCount;
 
   async function editQuote(q: Quote) {
     if (!q.Customer) return;
@@ -195,7 +196,6 @@ export default function CustomOrdersPage() {
       itemWeight: q.WeightGrams != null ? String(q.WeightGrams) : "",
       packageWeight: q.PackageWeight ? String(q.PackageWeight / 1000) : "1",
       notes: q.Notes || "",
-      editServiceFee: q.EditServiceFee ? String(q.EditServiceFee) : "",
     }));
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -371,7 +371,6 @@ export default function CustomOrdersPage() {
       packageWeight: "1",
       shippingAddressId: "",
       notes: "",
-      editServiceFee: "",
       sendToChat: true,
     });
     setRates(null);
@@ -387,7 +386,7 @@ export default function CustomOrdersPage() {
     form.colorType.length > 0 &&
     Number(form.itemWeight) > 0 &&
     packageGrams(form.packageWeight) > 0 &&
-    (!editRequested || editFee > 0) &&
+    (editCount === 0 || editFee > 0) &&
     !submitting;
 
   // Sends the penawaran to the customer's chat (or the changed one again).
@@ -405,7 +404,6 @@ export default function CustomOrdersPage() {
         packageWeight: packageGrams(form.packageWeight),
         notes: form.notes || undefined,
         printFileIds: selectedFileIds,
-        editServiceFee: editRequested ? editFee : undefined,
       };
       const res = editingQuote
         ? await apiFetch<Quote>(`custom-quotes/${editingQuote.Id}`, { method: "PUT", json })
@@ -638,19 +636,16 @@ export default function CustomOrdersPage() {
                 />
                 <p className="mt-1 text-xs text-ink-faint">Total berat semua item termasuk kemasan — dipakai untuk ongkos kirim.</p>
               </div>
-              {editRequested && (
+              {editCount > 0 && (
                 <div className="rounded-xl border border-brand-orange/30 bg-brand-orange/10 p-3 sm:col-span-2">
-                  <FieldLabel required>Harga Jasa Edit (Rp)</FieldLabel>
-                  <Input
-                    type="number"
-                    min={1}
-                    value={form.editServiceFee}
-                    onChange={(e) => setForm((f) => ({ ...f, editServiceFee: e.target.value }))}
-                    placeholder="25000"
-                  />
+                  <p className="text-sm font-semibold text-ink">
+                    Jasa edit: {editFee > 0 ? formatCurrency(editFee) : fees.loaded ? "tarif belum diatur admin" : "…"}
+                    {editFee > 0 && editCount > 1 && <span className="font-normal text-ink-soft"> ({editCount} file × {formatCurrency(fees.printFile)})</span>}
+                  </p>
                   <p className="mt-1 text-xs text-ink-soft">
-                    Customer mencentang jasa edit untuk file ini. Harga jasa edit ditambahkan ke total penawaran (kena PPN) — customer
-                    melihat totalnya di chat, lalu setuju (masuk keranjang) atau menolak.
+                    {editFee > 0 || !fees.loaded
+                      ? "Customer memakai jasa edit. Tarifnya dari admin dan otomatis ditambahkan ke total penawaran (kena PPN, tanpa diskon membership)."
+                      : "Hubungi admin Petope untuk mengisi tarif jasa edit sebelum mengirim penawaran."}
                   </p>
                 </div>
               )}

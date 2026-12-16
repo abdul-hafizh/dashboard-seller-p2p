@@ -8,7 +8,7 @@ export interface DesignJobSpecs {
   TargetHeight?: number | null;
   /** SINGLE (satu warna → STL) / MULTI (multicolor → 3MF), chosen by the customer. */
   ColorPreference?: string | null;
-  /** "Gunakan jasa edit" ticked on the prompt screen — the store prices it. */
+  /** "Gunakan jasa edit" ticked on the prompt screen — priced by the admin's Aturan Jasa Edit. */
   EditServiceRequested?: boolean | null;
 }
 
@@ -297,7 +297,7 @@ export function DesignSpecs({ job, model }: { job: DesignJobSpecs | null | undef
         {job?.EditServiceRequested && (
           <span className="inline-flex items-center gap-1.5">
             <PencilRuler className="size-3.5 text-ink-soft" />
-            <b>Customer meminta jasa edit</b>
+            <b>Customer memakai jasa edit</b>
           </span>
         )}
         {weight != null && (

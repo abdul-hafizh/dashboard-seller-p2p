@@ -70,7 +70,7 @@ function Stat({ icon: Icon, label, value, hint, tone }: { icon: LucideIcon; labe
   );
 }
 
-/** Aktivitas Meshy — the platform's Meshy credit balance and the 3D generations it runs (admin only). */
+/** Aktivitas Meshy — the platform's Meshy token balance and the 3D generations it runs (admin only). */
 export default function MeshyActivityPage() {
   const { isAdmin, loading } = useAuth();
   const [period, setPeriod] = useState<Period>(ALL_TIME);
@@ -98,7 +98,7 @@ export default function MeshyActivityPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-extrabold text-ink">Aktivitas Meshy AI</h1>
-          <p className="mt-1 text-sm text-ink-soft">Saldo kredit akun Meshy Petope dan pembuatan model 3D AI oleh customer.</p>
+          <p className="mt-1 text-sm text-ink-soft">Saldo token akun Meshy Petope dan pembuatan model 3D AI oleh customer.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <PeriodFilter

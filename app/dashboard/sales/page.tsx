@@ -17,6 +17,7 @@ import {
   CircleX,
   Star,
   TicketPercent,
+  Percent,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
@@ -49,6 +50,8 @@ interface SalesItem {
   Quantity: number;
   UnitPrice: number;
   LineTotal: number;
+  /** Jasa edit of the line (once, not per unit), on top of LineTotal. */
+  EditServiceFee?: number;
   /** Grams of one unit, and of the line (unit × qty). */
   UnitWeightGrams: number | null;
   WeightGrams: number | null;
@@ -65,12 +68,20 @@ interface SalesRow {
   /** All lines' grams. */
   TotalWeightGrams: number | null;
   SubtotalAmount: number;
+  /** Jasa edit in SubtotalAmount — never discounted. */
+  EditServiceAmount?: number;
+  /** Membership discount: only from the 3D products' price (DiscountBase). */
   DiscountAmount: number;
+  DiscountBase?: number | null;
+  /** Part of the order (jasa edit, produk jadi) is left out of the discount. */
+  DiscountPartial?: boolean;
+  DiscountLabel?: string | null;
   TaxAmount: number;
   AppFeeAmount: number;
   /** Promo diskon dari pusat (Promosi), paid by Petope — null = none. */
   Promo: { Id: number | null; Title: string | null; Amount: number } | null;
   ShippingCost: number;
+  PackingFeeAmount?: number;
   TotalAmount: number;
   PaidAmount: number;
   PaymentMethod: string | null;
@@ -94,7 +105,10 @@ interface SalesSummary {
   PendingOrders: number;
   CancelledOrders: number;
   Revenue: number;
+  /** Items + jasa edit, before the membership discount. */
   GrossSales: number;
+  EditService?: number;
+  MemberDiscount?: number;
   ItemsSold: number;
   WeightSoldGrams?: number;
   AvgRating: number | null;
@@ -324,9 +338,10 @@ export default function SalesReportPage() {
       </Card>
 
       {summary && (
-        <div className="grid gap-3 sm:grid-cols-4 xl:grid-cols-8">
+        <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
           <SummaryCard icon={Wallet} label="Pendapatan" value={formatCurrency(summary.Revenue)} hint="Pesanan dibayar, tanpa ongkir" />
-          <SummaryCard icon={Receipt} label="Penjualan Produk" value={formatCurrency(summary.GrossSales)} hint="Harga × qty, sebelum biaya" />
+          <SummaryCard icon={Receipt} label="Penjualan Produk" value={formatCurrency(summary.GrossSales)} hint={`Sebelum diskon${summary.EditService ? `, termasuk jasa edit ${formatCurrency(summary.EditService)}` : ""}`} />
+          <SummaryCard icon={Percent} label="Diskon Membership" value={formatCurrency(summary.MemberDiscount ?? 0)} hint="Untuk produk via prompt & siap print" />
           <SummaryCard icon={PackageCheck} label="Pesanan Dibayar" value={String(summary.PaidOrders)} hint={`dari ${summary.TotalOrders} pesanan`} />
           <SummaryCard
             icon={Boxes}
@@ -465,13 +480,25 @@ export default function SalesReportPage() {
                             </li>
                           ))}
                         </ul>
+                        {(r.EditServiceAmount ?? 0) > 0 && (
+                          <p className="mt-1 text-[11px] text-ink-faint">+ Jasa edit {formatCurrency(r.EditServiceAmount)}</p>
+                        )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right">
-                        <p className="font-semibold text-ink">{formatCurrency(r.TotalAmount + r.ShippingCost - (r.Promo?.Amount ?? 0))}</p>
+                        <p className="font-semibold text-ink">{formatCurrency(r.TotalAmount + r.ShippingCost + (r.PackingFeeAmount ?? 0) - (r.Promo?.Amount ?? 0))}</p>
                         <p className="text-[11px] text-ink-faint">
                           Produk {formatCurrency(r.SubtotalAmount)}
                           {r.ShippingCost > 0 && ` · Ongkir ${formatCurrency(r.ShippingCost)}`}
+                          {(r.PackingFeeAmount ?? 0) > 0 && ` · Packing ${formatCurrency(r.PackingFeeAmount)}`}
                         </p>
+                        {r.DiscountAmount > 0 && (
+                          <p className="text-[11px] font-semibold text-success">
+                            {r.DiscountLabel ?? "Diskon Membership"} −{formatCurrency(r.DiscountAmount)}
+                            {r.DiscountPartial && r.DiscountBase != null && (
+                              <span className="block font-normal text-ink-faint">dari produk 3D {formatCurrency(r.DiscountBase)}</span>
+                            )}
+                          </p>
+                        )}
                         {r.Promo && <p className="text-[11px] font-semibold text-brand-orange-deep">Promo Petope −{formatCurrency(r.Promo.Amount)}</p>}
                         {r.PaymentMethod && <p className="text-[11px] text-ink-faint">{r.PaymentMethod}</p>}
                       </td>

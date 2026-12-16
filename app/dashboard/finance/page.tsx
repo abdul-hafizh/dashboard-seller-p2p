@@ -29,7 +29,10 @@ interface SellerFinance {
   Email?: string | null;
   Orders: number;
   CompletedOrders: number;
+  /** Items + jasa edit, before the membership discount. */
   GrossSales: number;
+  EditService?: number;
+  /** Membership discount — only for produk via prompt & siap print. */
   Discount: number;
   BasePrice: number;
   Tax: number;
@@ -362,7 +365,7 @@ export default function FinancePage() {
                   icon={Coins}
                   label="Penjualan Kotor"
                   value={formatCurrency(totals.GrossSales ?? 0)}
-                  hint={`Sebelum diskon ${formatCurrency(totals.Discount ?? 0)}`}
+                  hint={`Sebelum diskon membership ${formatCurrency(totals.Discount ?? 0)} (produk via prompt & siap print)${totals.EditService ? ` · termasuk jasa edit ${formatCurrency(totals.EditService)}` : ""}`}
                 />
               </div>
 
@@ -403,7 +406,7 @@ export default function FinancePage() {
 
               <Note>
                 <p>
-                  Penjualan bersih = harga produk setelah diskon membership (yang dibayar customer, tanpa ongkir). Pembayarannya masuk ke
+                  Penjualan bersih = harga produk dan jasa edit setelah diskon membership (yang dibayar customer, tanpa ongkir). Diskon membership hanya memotong harga produk via prompt dan siap print — jasa edit, produk jadi, dan token tidak didiskon; pesanan sebelum aturan ini tetap memakai diskon lamanya. Pembayarannya masuk ke
                   rekening DOKU pusat. Hak seller hanya dihitung dari pesanan yang sudah selesai (diterima customer) dan sudah dipotong fee transaksi + admin fee; pesanan yang belum selesai tercatat sebagai tertahan; rinciannya per pesanan ada di detail pesanan. PPN dibayar customer dan disetor Petope.
                 </p>
                 <p>Periode dihitung dari tanggal pembayaran pesanan.</p>

@@ -14,7 +14,7 @@ export interface PrintFileInfo {
   quantity?: number | null;
   notes?: string | null;
   orderNumber?: string | null;
-  /** The customer ticked "Gunakan jasa edit" — the store prices it in Pesanan Custom. */
+  /** The customer ticked "Gunakan jasa edit" — priced by the admin's Aturan Jasa Edit. */
   editServiceRequested?: boolean | null;
   /** Gambar referensi the customer sent with the file. */
   imageIds?: string[] | null;
@@ -84,7 +84,7 @@ export function PrintFileCard({
           {file.notes && <p className="mt-1 text-xs italic text-ink-soft">“{file.notes}”</p>}
           {file.editServiceRequested && (
             <p className="mt-1 inline-flex items-center gap-1 rounded-md bg-brand-orange/10 px-1.5 py-0.5 text-xs font-semibold text-brand-orange-deep">
-              <PencilRuler className="size-3" /> Minta jasa edit — isi harganya saat membuat pesanan
+              <PencilRuler className="size-3" /> Memakai jasa edit — tarif otomatis dari admin
             </p>
           )}
           {file.orderNumber && <p className="mt-1 text-xs font-semibold text-success">Pesanan {file.orderNumber}</p>}

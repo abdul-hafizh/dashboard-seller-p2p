@@ -65,7 +65,8 @@ export default function UserTiersPage() {
         <h1 className="text-base font-extrabold text-ink">Master Membership</h1>
         <p className="mt-0.5 text-xs text-ink-soft">
           Tingkatan customer berdasarkan total belanja. Label, syarat nominal, dan diskon di sini dipakai di aplikasi, harga
-          pesanan, dan invoice. Urutan membership tetap (dari terendah ke tertinggi).
+          pesanan, dan invoice. Urutan membership tetap (dari terendah ke tertinggi). Diskon hanya untuk produk 3D (via prompt dan
+          siap print) — tidak untuk jasa, produk jadi, dan token AI.
         </p>
       </div>
       {isLoading && !data ? (

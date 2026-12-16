@@ -16,9 +16,16 @@ import { FullPageSpinner, Spinner } from "@/components/ui/Spinner";
 type Category = "PROMPT" | "PRINT_FILE";
 type ColorType = "SINGLE" | "MULTI";
 type Rules = Record<Category, Record<ColorType, boolean>> & {
-  /** Fixed jasa edit price for one ready-to-print file (rupiah, before PPN); 0 = not set. */
+  /** Fixed jasa edit price for one prompt design / one ready-to-print file (rupiah, before PPN); 0 = not set. */
+  PromptFee?: number;
   PrintFileFee?: number;
 };
+type FeeKey = "PromptFee" | "PrintFileFee";
+
+const FEES: { key: FeeKey; label: string }[] = [
+  { key: "PromptFee", label: "Produk via prompt (per desain)" },
+  { key: "PrintFileFee", label: "Produk siap print (per file)" },
+];
 
 const ENDPOINT = "system-settings/edit-service-rules";
 
@@ -54,13 +61,17 @@ export default function EditServiceRulesPage() {
   const toggle = (c: Category, k: ColorType, on: boolean) =>
     setRules((r) => (r ? { ...r, [c]: { ...r[c], [k]: on } } : r));
 
-  const setFee = (raw: string) => {
+  const setFee = (key: FeeKey, raw: string) => {
     const n = Number(raw.replace(/[^0-9]/g, ""));
-    setRules((r) => (r ? { ...r, PrintFileFee: Number.isFinite(n) ? Math.min(n, 100000000) : 0 } : r));
+    setRules((r) => (r ? { ...r, [key]: Number.isFinite(n) ? Math.min(n, 100000000) : 0 } : r));
   };
 
   const save = async () => {
     if (!rules) return;
+    if (FEES.some((f) => !rules[f.key])) {
+      toast.error("Isi kedua tarif jasa edit terlebih dahulu.");
+      return;
+    }
     setSaving(true);
     try {
       const res = await apiFetch<Rules>(ENDPOINT, { method: "PUT", json: rules });
@@ -132,25 +143,32 @@ export default function EditServiceRulesPage() {
                   </tbody>
                 </table>
               </div>
-              <div className="flex max-w-2xl flex-col gap-1.5 rounded-xl border border-border bg-surface-muted/40 p-4">
-                <label htmlFor="print-file-fee" className="text-sm font-semibold text-ink">
-                  Tarif jasa edit — Produk siap print (per file)
-                </label>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm text-ink-soft">Rp</span>
-                  <Input
-                    id="print-file-fee"
-                    inputMode="numeric"
-                    className="max-w-[200px]"
-                    value={rules.PrintFileFee ? rules.PrintFileFee.toLocaleString("id-ID") : ""}
-                    placeholder="0"
-                    onChange={(e) => setFee(e.target.value)}
-                  />
+              <div className="flex max-w-2xl flex-col gap-3 rounded-xl border border-border bg-surface-muted/40 p-4">
+                <p className="text-sm font-semibold text-ink">Tarif jasa edit</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {FEES.map((f) => (
+                    <div key={f.key} className="flex flex-col gap-1.5">
+                      <label htmlFor={f.key} className="text-xs font-semibold text-ink-soft">
+                        {f.label}
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm text-ink-soft">Rp</span>
+                        <Input
+                          id={f.key}
+                          inputMode="numeric"
+                          value={rules[f.key] ? rules[f.key]!.toLocaleString("id-ID") : ""}
+                          placeholder="0"
+                          onChange={(e) => setFee(f.key, e.target.value)}
+                        />
+                      </div>
+                      {!rules[f.key] && <p className="text-xs font-semibold text-error">Tarif belum diisi</p>}
+                    </div>
+                  ))}
                 </div>
                 <p className="text-xs text-ink-faint">
-                  File STL/3MF yang dikirim customer di chat langsung dihitung harganya (berat × Master Harga) dan bisa langsung
-                  di-checkout tanpa penawaran toko. Jika customer memakai jasa edit, tarif ini ditambahkan (belum termasuk PPN).
-                  Selama tarif kosong, file dengan jasa edit tetap menunggu penawaran harga dari toko.
+                  Tarif ini otomatis ditambahkan ke pesanan yang memakai jasa edit (belum termasuk PPN, tidak kena diskon membership).
+                  Seller tidak mengisi atau menego harganya. Selama tarif kosong, pesanan dengan jasa edit tidak bisa diproses.
+                  Perubahan tarif berlaku untuk pesanan baru.
                 </p>
               </div>
               <div>

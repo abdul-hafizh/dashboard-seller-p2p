@@ -5,6 +5,10 @@ import { formatCurrency } from "@/lib/resources/format";
 export interface OrderMoney {
   SubtotalAmount?: number | null;
   DiscountAmount?: number | null;
+  /** "Diskon Membership Gold (10%)" — on the 3D products only. */
+  DiscountLabel?: string | null;
+  /** Part of the order (jasa edit, a ready-made product) is left out of the discount. */
+  DiscountPartial?: boolean;
   TaxAmount?: number | null;
   /** Biaya jasa aplikasi — paid by the customer to Petope, once per payment; not the seller's. */
   AppFeeAmount?: number | null;
@@ -71,7 +75,9 @@ export function PriceBreakdownCard({ order, shippingCost }: { order: OrderMoney;
           <p className="mb-2 text-xs font-bold uppercase tracking-wide text-ink-faint">Dibayar customer</p>
           <dl className="space-y-1.5 text-sm">
             <Row label="Subtotal produk" value={formatCurrency(subtotal)} />
-            {discount > 0 && <Row label="Diskon membership" value={`− ${formatCurrency(discount)}`} tone="minus" />}
+            {discount > 0 && (
+              <Row label={order.DiscountLabel || "Diskon membership"} value={`− ${formatCurrency(discount)}`} tone="minus" />
+            )}
             {tax > 0 && <Row label="PPN" value={formatCurrency(tax)} />}
             {serviceCharge > 0 && (
               <Row
@@ -86,6 +92,11 @@ export function PriceBreakdownCard({ order, shippingCost }: { order: OrderMoney;
             {promo > 0 && <Row label="Promo Petope (ditanggung pusat)" value={`− ${formatCurrency(promo)}`} tone="minus" />}
             <Row label="Total dibayar" value={formatCurrency(n(order.TotalAmount) + shippingCost + packing - promo)} bold />
           </dl>
+          {order.DiscountPartial && (
+            <p className="mt-2 text-[11px] text-ink-faint">
+              Diskon membership hanya untuk produk 3D (via prompt dan siap print), tidak termasuk jasa dan produk jadi.
+            </p>
+          )}
           {promo > 0 && (
             <p className="mt-2 text-[11px] text-ink-faint">Promo dibayar oleh Petope pusat — tidak mengurangi hak seller.</p>
           )}

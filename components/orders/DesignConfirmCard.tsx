@@ -6,10 +6,9 @@ import { Scale } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
-import { FieldLabel } from "@/components/ui/FieldLabel";
 import { formatCurrency } from "@/lib/resources/format";
 import { ITEM_CATEGORIES } from "@/lib/item-category";
+import { useEditServiceFees } from "@/lib/use-edit-service-fees";
 import { MasterPriceFields, quoteFromMaster, usePriceMaster } from "@/components/pricing/MasterPriceFields";
 import { ColorTypeSelect } from "./ColorTypeSelect";
 import { DesignSpecs, type DesignJobSpecs } from "./DesignSpecs";
@@ -20,6 +19,9 @@ export interface DesignLine {
   WeightGrams?: number | null;
   ProductId?: string | null;
   UnitPrice?: number | null;
+  /** Jasa edit (once per line), as ordered; null when none or not set yet. */
+  EditServiceFee?: number | string | null;
+  AIModelId?: string | null;
   Notes?: string | null;
   ColorType?: string | null;
   Material?: { Name: string | null } | null;
@@ -30,8 +32,6 @@ interface Line {
   material: string;
   weight: string;
   colorType: string;
-  /** Rupiah, only for a design whose customer asked for jasa edit. */
-  editFee: string;
 }
 
 const wantsEdit = (d: DesignLine) => Boolean(d.AIModel?.Job?.EditServiceRequested);
@@ -54,7 +54,6 @@ export function DesignConfirmCard({ orderId, items, onConfirmed }: { orderId: st
           weight: d.WeightGrams ? String(Math.round(Number(d.WeightGrams) * 100) / 100) : "",
           // The customer's wish (if any) as a starting point — the store decides.
           colorType: d.ColorType ?? d.AIModel?.Job?.ColorPreference ?? "",
-          editFee: "",
         },
       ]),
     ),
@@ -62,11 +61,14 @@ export function DesignConfirmCard({ orderId, items, onConfirmed }: { orderId: st
   const [saving, setSaving] = useState(false);
   const { data } = usePriceMaster();
   const master = data?.data;
+  const fees = useEditServiceFees();
 
   const set = (id: string, patch: Partial<Line>) =>
     setValues((v) => ({ ...v, [id]: { ...v[id], ...patch } }));
 
-  const editFeeOf = (d: DesignLine) => (wantsEdit(d) ? Math.round(Number(values[d.Id]?.editFee) || 0) : 0);
+  // The price at checkout, else the admin's (Aturan Jasa Edit) — applied by the server.
+  const editFeeOf = (d: DesignLine) => (wantsEdit(d) ? Math.round(Number(d.EditServiceFee) || 0) || fees.prompt : 0);
+  const feeMissing = fees.loaded && designs.some((d) => wantsEdit(d) && !editFeeOf(d));
   const designTotal = designs.reduce((sum, d) => {
     const q = quoteFromMaster(master, values[d.Id]?.material ?? "", Number(values[d.Id]?.weight));
     return q && sum !== null ? sum + q.unitPrice * Math.max(1, d.Quantity ?? 1) + editFeeOf(d) : null;
@@ -88,7 +90,6 @@ export function DesignConfirmCard({ orderId, items, onConfirmed }: { orderId: st
             WeightGrams: Number(values[d.Id].weight),
             MaterialName: values[d.Id].material,
             ColorType: values[d.Id].colorType,
-            ...(wantsEdit(d) ? { EditServiceFee: editFeeOf(d) } : {}),
           })),
         },
       });
@@ -113,7 +114,7 @@ export function DesignConfirmCard({ orderId, items, onConfirmed }: { orderId: st
           Customer menunggu konfirmasi Anda sebelum bisa membayar. Berat dari aplikasi hanya <b>perkiraan</b> dari ukuran
           desain — cek file 3D-nya, sesuaikan berat cetak dan bahan, tentukan jenis warna, lalu konfirmasi. Harga mengikuti
           Master Harga.
-          {designs.some(wantsEdit) && <> Customer juga meminta <b>jasa edit</b> — isi harganya; customer belum bisa membayar sebelum harga jasa edit diisi.</>}
+          {designs.some(wantsEdit) && <> Customer juga memakai <b>jasa edit</b> — tarifnya otomatis dari admin.</>}
         </p>
         {designs.map((d, i) => (
           <div key={d.Id} className="space-y-2 rounded-xl border border-border p-3">
@@ -142,21 +143,9 @@ export function DesignConfirmCard({ orderId, items, onConfirmed }: { orderId: st
               onChange={(colorType) => set(d.Id, { colorType })}
             />
             {wantsEdit(d) && (
-              <div>
-                <FieldLabel htmlFor={`confirm-edit-${d.Id}`} required>
-                  Harga Jasa Edit (Rp)
-                </FieldLabel>
-                <Input
-                  id={`confirm-edit-${d.Id}`}
-                  type="number"
-                  min={1}
-                  value={values[d.Id]?.editFee ?? ""}
-                  onChange={(e) => set(d.Id, { editFee: e.target.value })}
-                  placeholder="Contoh: 25000"
-                />
-                <p className="mt-1 text-xs text-ink-faint">
-                  Customer meminta jasa edit model 3D. Dihitung sekali untuk desain ini (bukan per pcs) dan menjadi hak Anda.
-                </p>
+              <div className="rounded-lg bg-surface-muted px-2.5 py-1.5 text-xs">
+                <p className="font-semibold text-ink">Jasa edit: {editFeeOf(d) ? formatCurrency(editFeeOf(d)) : fees.loaded ? "tarif belum diatur admin" : "…"}</p>
+                <p className="mt-0.5 text-ink-faint">Tarif dari admin, dihitung sekali untuk desain ini (bukan per pcs) dan menjadi hak Anda.</p>
               </div>
             )}
           </div>
@@ -180,9 +169,14 @@ export function DesignConfirmCard({ orderId, items, onConfirmed }: { orderId: st
           </div>
         </dl>
         <p className="text-xs text-ink-soft">
-          Diskon membership pelanggan dipotong otomatis, PPN ditambahkan ke tagihan customer, dan ongkir dihitung ulang untuk berat
+          Diskon membership pelanggan dipotong otomatis dari harga desain (jasa edit dan produk jadi tidak ikut didiskon), PPN ditambahkan ke tagihan customer, dan ongkir dihitung ulang untuk berat
           baru. Fee transaksi dan admin fee dipotong dari hasil jualan Anda.
         </p>
+        {feeMissing && (
+          <p className="text-xs font-semibold text-error">
+            Tarif jasa edit produk via prompt belum diatur admin. Hubungi admin Petope sebelum mengonfirmasi pesanan ini.
+          </p>
+        )}
         <Button onClick={confirm} loading={saving} disabled={!ready || designTotal === null}>
           Konfirmasi & Kirim Harga ke Customer
         </Button>

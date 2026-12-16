@@ -72,7 +72,7 @@ interface OrderItem {
   Id: string;
   Quantity: number | null;
   UnitPrice: number | null;
-  /** Jasa edit the store priced for this design (once per line); a decimal string from the API. */
+  /** Jasa edit at the admin's price (once per line); a decimal string from the API. */
   EditServiceFee?: number | string | null;
   MaterialId: number | null;
   PrintProfileId: number | null;
@@ -732,7 +732,7 @@ export default function OrderDetailPage() {
                             {Number(item.EditServiceFee) > 0 ? (
                               <p className="text-xs text-ink-soft">+ Jasa edit {formatCurrency(Number(item.EditServiceFee))}</p>
                             ) : (
-                              item.AIModel?.Job?.EditServiceRequested && <p className="text-xs text-ink-faint">Jasa edit: belum diisi</p>
+                              item.AIModel?.Job?.EditServiceRequested && <p className="text-xs text-ink-faint">Jasa edit: tarif admin ditambahkan saat konfirmasi</p>
                             )}
                           </td>
                           <td className="whitespace-nowrap px-4 py-2.5 text-ink">
@@ -1001,7 +1001,7 @@ export default function OrderDetailPage() {
                         <ColorTypeSelect id="order-price-color" value={colorTypeInput} onChange={setColorTypeInput} />
                       )}
                       <p className="text-xs text-ink-soft">
-                        Harga dihitung dari Master Harga admin; diskon membership pelanggan dipotong otomatis dan PPN ditambahkan ke tagihan customer. Fee transaksi dan admin fee dipotong dari hasil jualan Anda.
+                        Harga dihitung dari Master Harga admin; diskon membership pelanggan dipotong otomatis (hanya untuk produk via prompt dan siap print) dan PPN ditambahkan ke tagihan customer. Fee transaksi dan admin fee dipotong dari hasil jualan Anda.
                       </p>
                     </>
                   ) : (
