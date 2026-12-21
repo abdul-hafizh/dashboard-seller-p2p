@@ -88,10 +88,9 @@ export default function MerchantDetailPage() {
           <MerchantAvatar merchant={merchant} size="size-16" />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="truncate text-lg font-extrabold text-ink">{store ?? merchant.FullName ?? "-"}</h1>
+              <h1 className="truncate text-lg font-extrabold text-ink">{store ?? "-"}</h1>
               <MerchantStatusBadge merchant={merchant} />
             </div>
-            {store && <p className="text-sm text-ink-soft">Pemilik: {merchant.FullName ?? "-"}</p>}
             {merchant.ApprovalStatus === "PENDING" && (
               <p className="mt-2 text-sm text-brand-orange-deep">
                 Seller ini belum bisa masuk ke dashboard sampai pendaftarannya disetujui.

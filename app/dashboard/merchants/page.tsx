@@ -139,8 +139,7 @@ export default function MerchantsPage() {
                     <div className="flex items-center gap-3">
                       <MerchantAvatar merchant={m} />
                       <div className="min-w-0">
-                        <p className="truncate font-semibold text-ink">{storeName(m) ?? m.FullName ?? "-"}</p>
-                        {storeName(m) && <p className="truncate text-xs text-ink-soft">{m.FullName}</p>}
+                        <p className="truncate font-semibold text-ink">{storeName(m) ?? "-"}</p>
                       </div>
                     </div>
                   </td>

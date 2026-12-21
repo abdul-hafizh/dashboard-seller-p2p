@@ -29,6 +29,12 @@ export type LinkAttachment = StreamAttachment & {
   /** ORDER_LINK only, on cards sent after they were added: the order's
    * product/design name (the picture reuses `thumbnailPath`). */
   title?: string;
+  /** ORDER_LINK from newer app versions: a snapshot of the order when sent
+   * (its total to pay is `payableAmount`, without shipping). */
+  statusLabel?: string;
+  orderDate?: string | null;
+  items?: { name?: string; quantity?: number; price?: number }[];
+  itemCount?: number;
   /** PRINT_FILE (a ready-to-print file sent from the app — stored on our
    * API server, not on Stream). */
   printFileId?: string;
@@ -197,7 +203,13 @@ function OrderLinkCard({ attachment }: { attachment: LinkAttachment }) {
   const router = useRouter();
   const orderId = attachment.orderId;
   const orderNumber = attachment.orderNumber ?? "Pesanan";
-  const totalAmount = attachment.totalAmount;
+  const totalAmount = attachment.payableAmount ?? attachment.totalAmount;
+  const items = attachment.items ?? [];
+  const itemCount = attachment.itemCount ?? items.length;
+  const info = [
+    attachment.orderDate ? new Date(attachment.orderDate).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : null,
+    attachment.statusLabel,
+  ].filter(Boolean);
 
   // Cards sent before title/thumbnailPath were added to ORDER_LINK carry
   // neither, so look the order up to label them. Same SWR key as the order
@@ -217,22 +229,42 @@ function OrderLinkCard({ attachment }: { attachment: LinkAttachment }) {
       type="button"
       title="Lihat detail pesanan"
       onClick={() => orderId && router.push(`/dashboard/orders/${orderId}`)}
-      className="flex w-60 cursor-pointer items-center gap-3 rounded-2xl border border-border bg-surface p-2.5 text-left transition-colors hover:bg-surface-muted"
+      className="flex w-64 cursor-pointer flex-col gap-2 rounded-2xl border border-border bg-surface p-2.5 text-left transition-colors hover:bg-surface-muted"
     >
-      <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-purple-100">
-        {thumbUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element -- externally-hosted upload
-          <img src={thumbUrl} alt="" className="size-full object-cover" />
-        ) : (
-          <Receipt className="size-5 text-purple-600" />
-        )}
+      <div className="flex w-full items-center gap-3">
+        <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-purple-100">
+          {thumbUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- externally-hosted upload
+            <img src={thumbUrl} alt="" className="size-full object-cover" />
+          ) : (
+            <Receipt className="size-5 text-purple-600" />
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-bold text-ink">{title || `#${orderNumber}`}</p>
+          {title && <p className="truncate text-xs text-ink-soft">#{orderNumber}</p>}
+          {info.length > 0 && <p className="truncate text-xs text-ink-soft">{info.join(" · ")}</p>}
+        </div>
+        <ChevronRight className="size-4 shrink-0 text-ink-faint" />
       </div>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-bold text-ink">{title || `#${orderNumber}`}</p>
-        {title && <p className="truncate text-xs text-ink-soft">#{orderNumber}</p>}
-        {totalAmount !== undefined && <p className="text-xs font-semibold text-orange-600">{formatCurrency(totalAmount)}</p>}
-      </div>
-      <ChevronRight className="size-4 shrink-0 text-ink-faint" />
+      {items.length > 0 && (
+        <div className="w-full text-xs text-ink-soft">
+          {items.map((item, i) => (
+            <p key={i} className="truncate">
+              {/* The name is already above when there's just one. */}
+              {itemCount > 1 && `${item.name ?? "Barang"} · `}
+              {item.price ? `${item.quantity ?? 1} × ${formatCurrency(item.price)}` : `${item.quantity ?? 1} pcs`}
+            </p>
+          ))}
+          {itemCount > items.length && <p>+{itemCount - items.length} barang lainnya</p>}
+        </div>
+      )}
+      {!!totalAmount && (
+        <div className="flex w-full items-center justify-between border-t border-border pt-2 text-xs">
+          <span className="text-ink-soft">Total pesanan</span>
+          <span className="font-bold text-orange-600">{formatCurrency(totalAmount)}</span>
+        </div>
+      )}
     </button>
   );
 }

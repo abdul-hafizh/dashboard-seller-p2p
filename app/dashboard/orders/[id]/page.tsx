@@ -514,12 +514,10 @@ export default function OrderDetailPage() {
                 <div>
                   <p className="text-xs font-semibold text-ink-soft">Seller</p>
                   <p className="mt-0.5 font-bold text-ink">
-                    {order.Merchant?.Branch?.Name ?? order.Merchant?.Company?.Name ?? order.Merchant?.FullName ?? "-"}
+                    {order.Merchant?.FullName || order.Merchant?.Branch?.Name || order.Merchant?.Company?.Name || "-"}
                   </p>
-                  {(order.Merchant?.Company?.Name || order.Merchant?.Phone || order.Merchant?.WhatsappNumber) && (
+                  {(order.Merchant?.Phone || order.Merchant?.WhatsappNumber) && (
                     <p className="mt-0.5 text-xs text-ink-soft">
-                      {order.Merchant?.Branch?.Name && order.Merchant.Company?.Name}
-                      {order.Merchant?.Branch?.Name && order.Merchant.Company?.Name && " · "}
                       {order.Merchant?.Phone ?? order.Merchant?.WhatsappNumber}
                     </p>
                   )}

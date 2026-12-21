@@ -91,11 +91,10 @@ function filterQuery(f: Filters) {
   };
 }
 
-const sellerLabel = (s: MerchantRow) => storeName(s) || s.FullName || s.Email || s.Id;
+const sellerLabel = (s: MerchantRow) => storeName(s) || s.Email || s.Id;
 
-/** Store/branch name takes precedence over the logged-in staff account's own name. */
 function merchantLabel(merchant: OrderRow["Merchant"]): string {
-  return merchant?.Branch?.Name || merchant?.Company?.Name || merchant?.FullName || "-";
+  return (merchant && storeName(merchant)) || "-";
 }
 
 export default function OrdersPage() {

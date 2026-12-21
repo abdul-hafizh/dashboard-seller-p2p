@@ -10,7 +10,7 @@ import { FullPageSpinner } from "@/components/ui/Spinner";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { storeName, type MerchantRow } from "@/components/merchants/merchant-ui";
 
-const sellerLabel = (s: MerchantRow) => storeName(s) || s.FullName || s.Email || s.Id;
+const sellerLabel = (s: MerchantRow) => storeName(s) || s.Email || s.Id;
 
 // The API scopes the list: a merchant only gets their own products, an admin
 // gets every merchant's (and can narrow it to one seller).

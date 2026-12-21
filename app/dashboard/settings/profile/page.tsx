@@ -108,12 +108,15 @@ export default function ProfileSettingsPage() {
               <p className="mt-1 text-xs text-ink-faint">Mengubah email perlu verifikasi kode yang dikirim ke email baru.</p>
             </div>
             <div>
-              <FieldLabel required>Nama Lengkap</FieldLabel>
+              <FieldLabel required>{isMerchant ? "Nama Toko" : "Nama Lengkap"}</FieldLabel>
               <Input
                 value={form.FullName}
                 onChange={(e) => setForm((f) => ({ ...f, FullName: e.target.value }))}
                 required
               />
+              {isMerchant && (
+                <p className="mt-1 text-xs text-ink-faint">Nama ini tampil ke customer di aplikasi, checkout, invoice, dan label pengiriman.</p>
+              )}
             </div>
             <div>
               <FieldLabel>No. WhatsApp</FieldLabel>

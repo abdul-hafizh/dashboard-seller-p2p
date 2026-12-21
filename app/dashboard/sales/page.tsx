@@ -232,7 +232,7 @@ export default function SalesReportPage() {
   );
   const merchantOptions = (merchants?.data ?? [])
     .map((m) => {
-      const label = storeName(m) || m.FullName || m.Email || m.Id;
+      const label = storeName(m) || m.Email || m.Id;
       return { value: m.Id, label, hint: [m.FullName !== label && m.FullName, m.Email].filter(Boolean).join(" · ") };
     })
     .sort((a, b) => a.label.localeCompare(b.label));

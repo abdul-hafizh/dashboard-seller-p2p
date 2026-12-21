@@ -30,9 +30,10 @@ export interface MerchantRow {
   OrderCount?: number;
 }
 
-/** Store name: the branch/company the merchant belongs to, if any. */
-export function storeName(m: Pick<MerchantRow, "Branch" | "Company">): string | null {
-  return m.Branch?.Name || m.Company?.Name || null;
+/** The store's name: the seller's own (edited in Profil Saya). Branch/company
+ * only hold a copy from when the store was created, so they are a fallback. */
+export function storeName(m: { FullName?: string | null; Branch?: { Name?: string | null } | null; Company?: { Name?: string | null } | null }): string | null {
+  return m.FullName || m.Branch?.Name || m.Company?.Name || null;
 }
 
 export function isMerchantActive(m: Pick<MerchantRow, "IsActive">): boolean {
@@ -75,7 +76,7 @@ export function MerchantApprovalActions({
     }
   };
 
-  const name = storeName(merchant) || merchant.FullName || merchant.Email || "seller ini";
+  const name = storeName(merchant) || merchant.Email || "seller ini";
 
   return (
     <div className="flex items-center justify-end gap-2">
