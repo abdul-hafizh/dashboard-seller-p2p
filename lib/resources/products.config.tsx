@@ -147,6 +147,12 @@ export function buildProductsConfig(isAdmin: boolean): ResourceConfig {
           Array.isArray(r.Images) ? (r.Images as string[]) : r.ThumbnailPath ? [String(r.ThumbnailPath)] : [],
         helpText: "Maksimal 8 gambar. Gambar pertama jadi gambar utama. Tiap gambar bisa di-crop dan digeser.",
       },
+      {
+        name: "VideoPath",
+        label: "Video Produk",
+        type: "video",
+        helpText: "Opsional. Satu video MP4 atau MOV, durasi 10–20 detik, maksimal 300 MB. Berlaku untuk produk, bukan per varian.",
+      },
       { name: "Description", label: "Deskripsi", type: "textarea" },
       {
         name: "MaterialName",

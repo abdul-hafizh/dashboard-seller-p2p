@@ -17,6 +17,7 @@ import { FieldLabel, FieldError } from "@/components/ui/FieldLabel";
 import { LocationField } from "./LocationField";
 import { MultiImageField } from "./MultiImageField";
 import { ProductVariantsField } from "@/components/products/ProductVariantsField";
+import { ProductVideoField } from "@/components/products/ProductVideoField";
 
 type FormValues = Record<string, unknown>;
 
@@ -237,6 +238,10 @@ export function FormField(props: FieldProps) {
 
   if (field.type === "images") {
     return <MultiImageField field={field} watch={props.watch} setValue={props.setValue} errors={props.errors} />;
+  }
+
+  if (field.type === "video") {
+    return <ProductVideoField field={field} watch={props.watch} setValue={props.setValue} errors={props.errors} />;
   }
 
   if (field.type === "variants") {

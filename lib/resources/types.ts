@@ -13,6 +13,8 @@ export type FieldType =
   | "image"
   /** Several photos (array of upload paths), each croppable; the first is the main one. Initial value via initialFromRow. */
   | "images"
+  /** One product video, uploaded in chunks (components/products/ProductVideoField). Value = its upload path. */
+  | "video"
   /** Map pin for an address form — sets the form's Latitude/Longitude and fills its region pickers; not sent itself. */
   | "location"
   /** Varian produk: rows of name / weight / stock / photo (components/products/ProductVariantsField). Initial value = row[name]. */

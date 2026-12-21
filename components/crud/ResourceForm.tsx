@@ -8,6 +8,7 @@ import { toDateTimeInputValue, toTimeInputValue } from "@/lib/resources/format";
 import { FormField } from "./FormFields";
 import { Button } from "@/components/ui/Button";
 import { variantRowsError, variantRowsFrom, type VariantRow } from "@/components/products/ProductVariantsField";
+import { VIDEO_UPLOADING } from "@/components/products/ProductVideoField";
 
 type FormValues = Record<string, unknown>;
 
@@ -35,6 +36,11 @@ function buildSchema(fields: FieldConfig[]) {
     }
     if (field.type === "images") {
       shape[field.name] = field.required ? z.array(z.string()).min(1, `${field.label} wajib diisi`) : z.array(z.string()).optional();
+      continue;
+    }
+
+    if (field.type === "video") {
+      shape[field.name] = z.string().refine((v) => v !== VIDEO_UPLOADING, { message: "Tunggu video selesai diunggah" }).optional();
       continue;
     }
 
