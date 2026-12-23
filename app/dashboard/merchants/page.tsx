@@ -21,6 +21,7 @@ import {
 } from "@/components/merchants/merchant-ui";
 import { cn } from "@/lib/utils";
 import { ALL_TIME, PeriodFilter, periodQuery, type Period } from "@/components/ui/PeriodFilter";
+import { ActiveFilter, activeQuery, type ActiveValue } from "@/components/ui/ActiveFilter";
 
 const TABS = [
   { key: "", label: "Semua" },
@@ -37,6 +38,8 @@ export default function MerchantsPage() {
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<TabKey>("");
+  // Deactivated sellers (deleted with history) are hidden unless asked for.
+  const [active, setActive] = useState<ActiveValue>("true");
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -46,9 +49,9 @@ export default function MerchantsPage() {
     return () => clearTimeout(t);
   }, [searchInput]);
 
-  const { data, isLoading, mutate } = useSWR(isAdmin ? ["admin-merchants", page, search, tab, period.from, period.to] : null, () =>
+  const { data, isLoading, mutate } = useSWR(isAdmin ? ["admin-merchants", page, search, tab, active, period.from, period.to] : null, () =>
     apiFetch<MerchantRow[]>("admin/merchants", {
-      query: { page, limit: 20, search: search || undefined, status: tab || undefined, ...periodQuery(period) },
+      query: { page, limit: 20, search: search || undefined, status: tab || undefined, ...activeQuery(active), ...periodQuery(period) },
     }),
   );
 
@@ -72,6 +75,7 @@ export default function MerchantsPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <PeriodFilter label="Tanggal daftar" value={period} onChange={(p) => { setPeriod(p); setPage(1); }} />
+          <ActiveFilter value={active} onChange={(v) => { setActive(v); setPage(1); }} />
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" />
             <Input

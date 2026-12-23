@@ -38,6 +38,8 @@ export const usersConfig: ResourceConfig = {
       render: (r) => <Badge tone={r.IsActive ? "success" : "neutral"}>{r.IsActive ? "Aktif" : "Nonaktif"}</Badge>,
     },
   ],
+  deleteDescription:
+    "Pengguna yang sudah punya riwayat (pesanan, produk, atau transaksi) akan dinonaktifkan, bukan dihapus, agar riwayatnya tetap utuh. Pengguna tanpa riwayat dihapus permanen.",
   // Audit trail of this user's own self-service profile edits (PUT /auth/me)
   // — who changed name/telepon/WhatsApp, from what to what, and when. Admin-only,
   // matching the backend endpoint (GET /users/:id/profile-logs) it links to.

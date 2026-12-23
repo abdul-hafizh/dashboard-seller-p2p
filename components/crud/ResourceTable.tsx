@@ -113,8 +113,10 @@ export function ResourceTable({ config, toolbarExtra, filterRows, pageSizeOverri
     if (!deleteTarget) return;
     setDeleting(true);
     try {
-      await apiFetch(`${config.endpoint}/${deleteTarget[idKey]}`, { method: "DELETE" });
-      toast.success(`${config.title} berhasil dihapus`);
+      const res = await apiFetch(`${config.endpoint}/${deleteTarget[idKey]}`, { method: "DELETE" });
+      // The backend may deactivate instead of deleting (users with history): it says so.
+      if ((res as { deactivated?: boolean }).deactivated) toast.success(res.message);
+      else toast.success(`${config.title} berhasil dihapus`);
       setDeleteTarget(null);
       mutate();
     } catch (error) {
@@ -277,7 +279,7 @@ export function ResourceTable({ config, toolbarExtra, filterRows, pageSizeOverri
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title={`Hapus ${config.title}?`}
-        description={`Tindakan ini tidak dapat dibatalkan. Data akan dihapus secara permanen.`}
+        description={config.deleteDescription ?? "Tindakan ini tidak dapat dibatalkan. Data akan dihapus secara permanen."}
         loading={deleting}
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}

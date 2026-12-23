@@ -97,6 +97,8 @@ export interface ResourceConfig<T = Record<string, unknown>> {
   rowActions?: (row: T) => ReactNode;
   /** View and filter only — no Tambah/Ubah/Hapus (e.g. admins on sellers' products). */
   readOnly?: boolean;
+  /** The Hapus dialog's text, when deleting isn't simply permanent (e.g. users with history are deactivated). */
+  deleteDescription?: string;
   /** Loads the full row before the edit form opens, when the list row lacks fields the form needs (e.g. a product's variants). */
   loadRow?: (row: T) => Promise<T>;
 }
