@@ -3,7 +3,7 @@ import { History } from "lucide-react";
 import type { ResourceConfig } from "./types";
 import { Badge } from "@/components/ui/Badge";
 import { formatCurrency } from "./format";
-import { ROLE } from "@/lib/constants";
+import { ROLE, ROLE_LABELS, roleLabel } from "@/lib/constants";
 
 export const usersConfig: ResourceConfig = {
   key: "users",
@@ -18,8 +18,7 @@ export const usersConfig: ResourceConfig = {
       key: "Role",
       label: "Role",
       render: (r) => {
-        const role = r.Role as { Name?: string } | null | undefined;
-        return <Badge tone="brand">{role?.Name ?? "-"}</Badge>;
+        return <Badge tone="brand">{roleLabel(r.Role as { Id?: number; Name?: string } | null | undefined)}</Badge>;
       },
     },
     {
@@ -70,9 +69,9 @@ export const usersConfig: ResourceConfig = {
       type: "select",
       required: true,
       options: [
-        { value: ROLE.SUPER_ADMIN, label: "Super Admin" },
-        { value: ROLE.MERCHANT, label: "Seller" },
-        { value: ROLE.CUSTOMER, label: "Customer" },
+        { value: ROLE.SUPER_ADMIN, label: ROLE_LABELS[ROLE.SUPER_ADMIN] },
+        { value: ROLE.MERCHANT, label: ROLE_LABELS[ROLE.MERCHANT] },
+        { value: ROLE.CUSTOMER, label: ROLE_LABELS[ROLE.CUSTOMER] },
       ],
     },
     { name: "CompanyId", label: "Perusahaan", type: "select", optionsEndpoint: "companies", optionLabelKey: "Name" },

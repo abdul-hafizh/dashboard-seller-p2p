@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import useSWR from "swr";
 import { toast } from "sonner";
-import { ArrowLeft, Package, PackageCheck, History, FileText, Box, ImageOff, Clock, User, MapPin, Tag, Truck, RefreshCw, Sparkles, Undo2, Hourglass } from "lucide-react";
+import { ArrowLeft, Package, PackageCheck, History, FileText, Box, ImageOff, Clock, User, MapPin, Truck, RefreshCw, Sparkles, Undo2, Hourglass } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { Model3DViewer } from "@/components/Model3DViewer";
@@ -12,16 +12,14 @@ import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { TierBadge } from "@/components/customers/TierBadge";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
 import { FullPageSpinner } from "@/components/ui/Spinner";
 import { formatCurrency, formatDate, formatDateTime } from "@/lib/resources/format";
 import { ITEM_CATEGORIES, itemCategory, itemDisplayName } from "@/lib/item-category";
 import { ItemCategoryBadge } from "@/components/orders/ItemCategoryBadge";
 import { PriceBreakdownCard } from "@/components/orders/PriceBreakdownCard";
 import { downloadInvoice } from "@/lib/download-invoice";
-import { MasterPriceFields } from "@/components/pricing/MasterPriceFields";
 import { DesignConfirmCard } from "@/components/orders/DesignConfirmCard";
-import { ColorTypeSelect, colorTypeLabel } from "@/components/orders/ColorTypeSelect";
+import { colorTypeLabel } from "@/components/orders/ColorTypeSelect";
 import { DesignSpecs, type DesignJobSpecs, type DesignModelSpecs } from "@/components/orders/DesignSpecs";
 import { ModelDownloadButtons, type DownloadFormat } from "@/components/orders/ModelDownloadButtons";
 import { ShippingLabelButtons } from "@/components/orders/ShippingLabelButtons";
@@ -299,29 +297,11 @@ export default function OrderDetailPage() {
   );
 
   const [expiredPreviews, setExpiredPreviews] = useState<Set<string>>(new Set());
-  // Print weight per item + material → price from the admin's Master Harga.
-  const [itemWeightInput, setItemWeightInput] = useState<string>("");
-  const [materialInput, setMaterialInput] = useState<string>("");
-  const [colorTypeInput, setColorTypeInput] = useState<string>("");
-  const [weightInput, setWeightInput] = useState<string>("");
-  const [updatingPrice, setUpdatingPrice] = useState(false);
   const [downloadingInvoice, setDownloadingInvoice] = useState(false);
   const [shipping, setShipping] = useState(false);
   const [pickingUp, setPickingUp] = useState(false);
   const [tracking, setTracking] = useState<Record<string, TrackingResult>>({});
   const [trackingLoading, setTrackingLoading] = useState<Record<string, boolean>>({});
-
-  // Keep the pricing fields synced with the fetched order — re-runs after
-  // mutate() too, so a successful save shows the newly-saved values back.
-  const firstItem = data?.data.Items?.length === 1 ? data.data.Items[0] : undefined;
-  useEffect(() => {
-    const itemGrams = firstItem?.WeightGrams;
-    setItemWeightInput(itemGrams != null && itemGrams > 0 ? String(itemGrams) : "");
-    setMaterialInput(firstItem?.Material?.Name ?? "");
-    setColorTypeInput(firstItem?.ColorType ?? firstItem?.AIModel?.Job?.ColorPreference ?? "");
-    const grams = data?.data.PackageWeight;
-    setWeightInput(grams != null && grams > 0 ? String(grams) : "");
-  }, [firstItem?.WeightGrams, firstItem?.Material?.Name, firstItem?.ColorType, firstItem?.AIModel?.Job?.ColorPreference, data?.data.PackageWeight]);
 
   if (isLoading || !data) return <FullPageSpinner />;
 
@@ -341,11 +321,6 @@ export default function OrderDetailPage() {
   // (see api-meshy's PaymentController.createCheckout, which locks the
   // amount in when the DOKU checkout is created), so price editing is locked from here on.
   const isPaid = (order.Payments ?? []).some((p) => p.Status === "PAID");
-  // Marketplace-product orders already know their weight (product weight ×
-  // qty), so the merchant only has to fill it in for quote/custom orders.
-  const hasProductItems = (order.Items ?? []).some((item) => item.ProductId);
-  // A single design / custom item needs the seller's jenis warna (a product has its own).
-  const needsColorType = (order.Items ?? []).length === 1 && !order.Items![0].ProductId;
 
   const handleDownloadInvoice = async () => {
     setDownloadingInvoice(true);
@@ -355,45 +330,6 @@ export default function OrderDetailPage() {
       toast.error(error instanceof Error ? error.message : "Gagal mengunduh invoice.");
     } finally {
       setDownloadingInvoice(false);
-    }
-  };
-
-  const updatePrice = async () => {
-    const itemGrams = Number(itemWeightInput);
-    if (!materialInput || !(itemGrams > 0)) {
-      toast.error("Pilih bahan dan isi berat cetak per item.");
-      return;
-    }
-    if (needsColorType && !colorTypeInput) {
-      toast.error("Pilih jenis warna: satu warna atau multicolor.");
-      return;
-    }
-    const grams = weightInput ? Number(weightInput) : null;
-    if (grams !== null && (Number.isNaN(grams) || grams <= 0)) {
-      toast.error("Berat paket harus berupa angka gram lebih dari 0.");
-      return;
-    }
-    if (grams === null && !hasProductItems) {
-      toast.error("Isi berat paket (gram) — dipakai untuk menghitung ongkos kirim pelanggan.");
-      return;
-    }
-    setUpdatingPrice(true);
-    try {
-      await apiFetch(`orders/${orderId}`, {
-        method: "PUT",
-        json: {
-          ItemWeightGrams: itemGrams,
-          MaterialName: materialInput,
-          ...(needsColorType ? { ColorType: colorTypeInput } : {}),
-          ...(grams !== null ? { PackageWeight: Math.round(grams) } : {}),
-        },
-      });
-      toast.success("Harga pesanan berhasil disimpan");
-      mutate();
-    } catch (error) {
-      toast.error(error instanceof ApiError ? error.message : "Gagal menyimpan harga.");
-    } finally {
-      setUpdatingPrice(false);
     }
   };
 
@@ -958,77 +894,8 @@ export default function OrderDetailPage() {
             </CardBody>
           </Card>
 
-          {order.AwaitingMerchantConfirmation && !isPaid ? (
+          {order.AwaitingMerchantConfirmation && !isPaid && (
             <DesignConfirmCard orderId={order.Id} items={order.Items ?? []} onConfirmed={() => mutate()} />
-          ) : (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Tag className="size-4" /> Atur Harga
-              </CardTitle>
-            </CardHeader>
-            <CardBody className="flex flex-col gap-3">
-              {isPaid ? (
-                <>
-                  <p className="text-sm font-bold text-ink">{formatCurrency(order.TotalAmount)}</p>
-                  {order.PackageWeight ? (
-                    <p className="text-xs text-ink-soft">Berat paket: {order.PackageWeight} gram</p>
-                  ) : null}
-                  <p className="text-xs text-ink-soft">
-                    Pesanan ini sudah dibayar pelanggan sesuai harga di atas — harga tidak dapat diubah lagi.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p className="text-xs text-ink-soft">
-                    {(order.TotalAmount ?? 0) <= 0
-                      ? "Pelanggan menunggu harga ini sebelum bisa melanjutkan ke pembayaran & pengiriman."
-                      : "Pelanggan sudah bisa melihat harga ini dan melanjutkan ke pembayaran."}
-                  </p>
-                  {(order.Items ?? []).length === 1 ? (
-                    <>
-                      <MasterPriceFields
-                        idPrefix="order-price"
-                        material={materialInput}
-                        onMaterial={setMaterialInput}
-                        weight={itemWeightInput}
-                        onWeight={setItemWeightInput}
-                        quantity={Math.max(1, order.Items![0].Quantity ?? 1)}
-                      />
-                      {needsColorType && (
-                        <ColorTypeSelect id="order-price-color" value={colorTypeInput} onChange={setColorTypeInput} />
-                      )}
-                      <p className="text-xs text-ink-soft">
-                        Harga dihitung dari Master Harga admin; diskon membership pelanggan dipotong otomatis (hanya untuk produk via prompt dan siap print) dan PPN ditambahkan ke tagihan customer. Fee transaksi dan admin fee dipotong dari hasil jualan Anda.
-                      </p>
-                    </>
-                  ) : (
-                    <p className="text-xs text-ink-soft">Harga pesanan berisi beberapa item mengikuti harga masing-masing item.</p>
-                  )}
-                  <label className="mt-1 text-xs font-semibold text-ink">
-                    Berat paket (gram){hasProductItems ? " — opsional" : ""}
-                  </label>
-                  <Input
-                    type="number"
-                    min={1}
-                    placeholder={hasProductItems ? "Kosongkan untuk memakai berat produk" : "Contoh: 500"}
-                    value={weightInput}
-                    onChange={(e) => setWeightInput(e.target.value)}
-                  />
-                  <p className="text-xs text-ink-soft">
-                    Termasuk kemasan. Dipakai untuk menghitung ongkos kirim — pelanggan tidak mengisi berat sendiri.
-                  </p>
-                  <Button
-                    onClick={updatePrice}
-                    loading={updatingPrice}
-                    disabled={(order.Items ?? []).length !== 1 || !materialInput || !itemWeightInput || (needsColorType && !colorTypeInput)}
-                  >
-                    {(order.TotalAmount ?? 0) <= 0 ? "Kirim Harga" : "Simpan Perubahan"}
-                  </Button>
-                </>
-              )}
-            </CardBody>
-          </Card>
           )}
 
         </div>
