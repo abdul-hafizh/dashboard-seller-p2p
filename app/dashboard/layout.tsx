@@ -11,6 +11,7 @@ import { FullPageSpinner } from "@/components/ui/Spinner";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ROLE } from "@/lib/constants";
 import { navItemForPath, sellerCanSee, useMenuAccess } from "@/lib/menu-access";
+import { ChatProvider } from "@/lib/chat/chat-provider";
 
 /**
  * Sellers may only open the pages of menus they can see (Manajemen Menu) —
@@ -47,6 +48,8 @@ function DashboardShell({ children }: { children: ReactNode }) {
   }
 
   return (
+    // Chat realtime for sellers: the bell and the Pesan page share one connection.
+    <ChatProvider enabled={user.RoleId === ROLE.MERCHANT}>
     <div className="flex min-h-screen bg-bg">
       <Sidebar mobileOpen={mobileNavOpen} onCloseMobile={() => setMobileNavOpen(false)} />
       <div className="flex min-w-0 flex-1 flex-col">
@@ -57,6 +60,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
         <Footer />
       </div>
     </div>
+    </ChatProvider>
   );
 }
 

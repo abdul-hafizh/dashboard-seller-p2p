@@ -2,13 +2,12 @@
 
 import { useState } from "react";
 import { Package, Receipt, ImageOff, Loader2 } from "lucide-react";
-import { useChannelStateContext, useChatContext } from "stream-chat-react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { formatCurrency, toPublicAssetUrl } from "@/lib/resources/format";
 import { Modal } from "@/components/ui/Modal";
 import { orderDisplay, type OrderDisplaySource } from "@/lib/order-display";
-import type { LinkAttachment } from "./CustomAttachment";
+import type { ChatAttachment } from "@/lib/chat/types";
 
 interface ProductRow {
   Id: string;
@@ -24,15 +23,16 @@ interface OrderRow extends OrderDisplaySource {
   TotalAmount?: number | null;
 }
 
-/** Installed as `AdditionalMessageComposerActions` via `ComponentProvider` in
- * `app/dashboard/chat/page.tsx` — a slot with no props, so it reads the
- * active channel/user from context itself. Lets the merchant share one of
- * their own products, or one of the current customer's orders, as a tappable
- * link message (rendered by `CustomAttachment` on both this dashboard and
- * the Flutter customer app). */
-export function ShareActions() {
-  const { channel } = useChannelStateContext();
-  const { client } = useChatContext();
+/** Composer buttons: share one of the seller's own products, or one of this
+ * customer's orders, as a tappable card (rendered by MessageAttachments here
+ * and by the Flutter customer app). */
+export function ShareActions({
+  customerUserId,
+  onSend,
+}: {
+  customerUserId: string;
+  onSend: (text: string, attachments: ChatAttachment[]) => Promise<void>;
+}) {
   const { user } = useAuth();
   const [picker, setPicker] = useState<"product" | "order" | null>(null);
   const [loading, setLoading] = useState(false);
@@ -40,12 +40,6 @@ export function ShareActions() {
   const [products, setProducts] = useState<ProductRow[]>([]);
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [sending, setSending] = useState(false);
-
-  const otherUserId = () => {
-    const myId = client.userID;
-    const members = channel.state.members ?? {};
-    return Object.keys(members).find((id) => id !== myId);
-  };
 
   const openProductPicker = async () => {
     if (!user) return;
@@ -63,7 +57,6 @@ export function ShareActions() {
   };
 
   const openOrderPicker = async () => {
-    const customerUserId = otherUserId();
     setPicker("order");
     setLoading(true);
     setError(null);
@@ -80,14 +73,14 @@ export function ShareActions() {
   const sendProduct = async (product: ProductRow) => {
     setSending(true);
     try {
-      const attachment: LinkAttachment = {
+      const attachment: ChatAttachment = {
         type: "PRODUCT_LINK",
         productId: product.Id,
         productName: product.ProductName,
         thumbnailPath: product.ThumbnailPath ?? null,
         price: product.Price,
       };
-      await channel.sendMessage({ text: `🔗 Produk: ${product.ProductName}`, attachments: [attachment] });
+      await onSend(`🔗 Produk: ${product.ProductName}`, [attachment]);
       setPicker(null);
     } finally {
       setSending(false);
@@ -100,7 +93,7 @@ export function ShareActions() {
       // Title + picture are snapshotted into the message so both apps can
       // render the card without fetching the order.
       const display = orderDisplay(order);
-      const attachment: LinkAttachment = {
+      const attachment: ChatAttachment = {
         type: "ORDER_LINK",
         orderId: order.Id,
         orderNumber: order.OrderNumber ?? order.Id,
@@ -108,7 +101,7 @@ export function ShareActions() {
         title: display.title,
         thumbnailPath: display.thumbnailPath,
       };
-      await channel.sendMessage({ text: `🔗 Pesanan #${order.OrderNumber ?? order.Id}`, attachments: [attachment] });
+      await onSend(`🔗 Pesanan #${order.OrderNumber ?? order.Id}`, [attachment]);
       setPicker(null);
     } finally {
       setSending(false);
