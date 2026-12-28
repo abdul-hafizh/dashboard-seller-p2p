@@ -37,6 +37,11 @@ export const productCategoriesConfig: ResourceConfig = {
         ),
     },
     {
+      key: "IsPreOrder",
+      label: "Pre-Order",
+      render: (r) => (r.IsPreOrder ? <Badge tone="info">PO {String(r.PreOrderDays ?? 3)} hari kerja</Badge> : "-"),
+    },
+    {
       key: "IsActive",
       label: "Status",
       render: (r) => <Badge tone={r.IsActive ? "success" : "neutral"}>{r.IsActive ? "Aktif" : "Nonaktif"}</Badge>,
@@ -53,6 +58,21 @@ export const productCategoriesConfig: ResourceConfig = {
     },
     { name: "Description", label: "Deskripsi", type: "textarea" },
     { name: "IsActive", label: "Aktif", type: "boolean", defaultValue: true, intBoolean: true },
+    {
+      name: "IsPreOrder",
+      label: "Produk Pre-Order (PO)",
+      type: "boolean",
+      defaultValue: false,
+      helpText: "Pesanan berisi produk kategori ini dibatalkan otomatis pukul 23.59 WIB di hari kerja terakhir masa PO bila seller belum mengatur pengiriman (cetak resi).",
+    },
+    {
+      name: "PreOrderDays",
+      label: "Masa Pre-Order (hari kerja)",
+      type: "number",
+      placeholder: "3",
+      helpText: "3–30 hari kerja (Senin–Sabtu, di luar tanggal libur), dihitung sejak hari setelah dibayar. Tetap dibatasi Batas Maksimal di menu Batal Otomatis (default 7 hari).",
+      hiddenWhen: (v) => !v.IsPreOrder,
+    },
     {
       name: "HomeAction",
       label: "Fungsi Kartu di Halaman Utama",

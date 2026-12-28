@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import useSWR from "swr";
 import { toast } from "sonner";
-import { ArrowLeft, Package, PackageCheck, History, FileText, Box, ImageOff, Clock, User, MapPin, Truck, RefreshCw, Sparkles, Undo2, Hourglass } from "lucide-react";
+import { ArrowLeft, Package, PackageCheck, History, FileText, Box, ImageOff, Clock, User, MapPin, Truck, RefreshCw, Sparkles, Undo2, Hourglass, Ban, TimerOff } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { Model3DViewer } from "@/components/Model3DViewer";
@@ -13,6 +13,9 @@ import { Badge } from "@/components/ui/Badge";
 import { TierBadge } from "@/components/customers/TierBadge";
 import { Button } from "@/components/ui/Button";
 import { FullPageSpinner } from "@/components/ui/Spinner";
+import { Modal } from "@/components/ui/Modal";
+import { Textarea } from "@/components/ui/Textarea";
+import { FieldLabel } from "@/components/ui/FieldLabel";
 import { formatCurrency, formatDate, formatDateTime } from "@/lib/resources/format";
 import { ITEM_CATEGORIES, itemCategory, itemDisplayName } from "@/lib/item-category";
 import { ItemCategoryBadge } from "@/components/orders/ItemCategoryBadge";
@@ -23,6 +26,7 @@ import { colorTypeLabel } from "@/components/orders/ColorTypeSelect";
 import { DesignSpecs, type DesignJobSpecs, type DesignModelSpecs } from "@/components/orders/DesignSpecs";
 import { ModelDownloadButtons, type DownloadFormat } from "@/components/orders/ModelDownloadButtons";
 import { ShippingLabelButtons } from "@/components/orders/ShippingLabelButtons";
+import { ReturnShipmentPanel, ReturnAppealNote, type ReturnShipment, type ReturnAppeal } from "@/components/orders/ReturnShipmentPanel";
 import { BookCourierPanel, collectionMethodLabel } from "@/components/orders/BookCourierPanel";
 import { PrintFileCard } from "@/components/printfiles/PrintFileCard";
 import { ReferenceFilesCard } from "@/components/orders/ReferenceFilesCard";
@@ -240,8 +244,35 @@ interface OrderDetail {
   ShipOverdue?: boolean;
   /** What the seller still has to do before the deadline. */
   ShipStage?: "READY" | "SHIP" | "BOOK" | "PICKUP" | "DROP_OFF" | null;
+  /** Batal otomatis: the order is cancelled (100% refund) if shipping isn't arranged (resi) by DeadlineAt. */
+  AutoCancel?: { DeadlineAt: string; Rule: string; RuleLabel: string; Capped: boolean; Overdue: boolean } | null;
+  /** Paid order that was cancelled — the 100% refund owed to the customer (waiting for DOKU payout). */
+  Refund?: {
+    Id: string;
+    Amount: number;
+    Source: "AUTO" | "SELLER" | "ADMIN";
+    SourceLabel: string;
+    Reason: string | null;
+    Status: string;
+    StatusLabel: string;
+    CreatedAt: string;
+    RefundedAt: string | null;
+  } | null;
+  /** The store / admin may cancel this paid order (POST orders/:id/cancel { Reason }). */
+  CanCancelPaid?: boolean;
   /** Pengembalian the customer asked for (handled in the Pengembalian menu). */
-  Return?: { Id: string; Status: string; StatusLabel?: string; Reason: string; Description: string } | null;
+  Return?: {
+    Id: string;
+    Status: string;
+    StatusLabel?: string;
+    Reason: string;
+    Description: string;
+    RefundAmount?: number | string | null;
+    ReturnCourier?: string | null;
+    ReturnTrackingNumber?: string | null;
+    ReturnShipment?: ReturnShipment | null;
+    Appeal?: ReturnAppeal | null;
+  } | null;
   /** Ready-to-print files the customer sent from the app's chat. */
   PrintFiles?: {
     Id: string;
@@ -300,6 +331,7 @@ export default function OrderDetailPage() {
   const [downloadingInvoice, setDownloadingInvoice] = useState(false);
   const [shipping, setShipping] = useState(false);
   const [pickingUp, setPickingUp] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
   const [tracking, setTracking] = useState<Record<string, TrackingResult>>({});
   const [trackingLoading, setTrackingLoading] = useState<Record<string, boolean>>({});
 
@@ -392,9 +424,65 @@ export default function OrderDetailPage() {
               <FileText className="size-4" /> Unduh Invoice
             </Button>
           )}
+          {order.CanCancelPaid && (
+            <Button variant="outline" size="sm" onClick={() => setCancelOpen(true)} className="border-error/40 text-error hover:bg-error/5">
+              <Ban className="size-4" /> Batalkan Pesanan
+            </Button>
+          )}
           <Badge tone="info">{order.Status?.Name ?? "-"}</Badge>
         </div>
       </div>
+
+      {cancelOpen && (
+        <CancelPaidOrderModal
+          orderId={order.Id}
+          orderNumber={order.OrderNumber}
+          onClose={() => setCancelOpen(false)}
+          onDone={() => {
+            setCancelOpen(false);
+            mutate();
+          }}
+        />
+      )}
+
+      {order.AutoCancel && (
+        <div
+          className={`flex items-start gap-3 rounded-xl border p-4 text-sm ${
+            order.AutoCancel.Overdue ? "border-error/40 bg-error/5" : "border-brand-orange/30 bg-brand-orange/5"
+          }`}
+        >
+          <TimerOff className={`mt-0.5 size-5 shrink-0 ${order.AutoCancel.Overdue ? "text-error" : "text-brand-orange"}`} />
+          <div>
+            <p className="font-bold text-ink">
+              {order.AutoCancel.Overdue ? "Segera dibatalkan otomatis" : "Batal otomatis"}: {formatDateTime(order.AutoCancel.DeadlineAt)} WIB
+            </p>
+            <p className="text-ink-soft">
+              Klik Atur Pengiriman (cetak resi) sebelum batas ini. Jika tidak, pesanan dibatalkan otomatis dan dana dikembalikan 100% ke
+              customer. Aturan: {order.AutoCancel.RuleLabel}
+              {order.AutoCancel.Capped ? " (dibatasi batas maksimal)" : ""}.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {order.Refund && (
+        <div className="flex items-start gap-3 rounded-xl border border-error/30 bg-error/5 p-4 text-sm">
+          <Ban className="mt-0.5 size-5 shrink-0 text-error" />
+          <div className="flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-bold text-ink">{order.Refund.SourceLabel}</p>
+              <Badge tone={order.Refund.Status === "REFUNDED" ? "success" : "warning"}>{order.Refund.StatusLabel}</Badge>
+            </div>
+            <p className="text-ink-soft">
+              {formatDateTime(order.Refund.CreatedAt)} · Refund 100% ke customer: <b className="text-ink">{formatCurrency(order.Refund.Amount)}</b>
+            </p>
+            {order.Refund.Reason && <p className="mt-1 text-xs text-ink-soft">Alasan: {order.Refund.Reason}</p>}
+          </div>
+          <Button variant="outline" size="sm" onClick={() => router.push("/dashboard/order-refunds")}>
+            Riwayat
+          </Button>
+        </div>
+      )}
 
       {order.ShipDeadlineAt && (
         <div
@@ -416,16 +504,31 @@ export default function OrderDetailPage() {
       )}
 
       {order.Return && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-orange/30 bg-brand-orange/5 p-4 text-sm">
-          <div>
-            <p className="font-bold text-ink">Pengembalian: {order.Return.StatusLabel ?? order.Return.Status}</p>
-            <p className="text-ink-soft">
-              {order.Return.Reason} — {order.Return.Description}
-            </p>
+        <div className="rounded-xl border border-brand-orange/30 bg-brand-orange/5 p-4 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="font-bold text-ink">Pengembalian: {order.Return.StatusLabel ?? order.Return.Status}</p>
+              <p className="text-ink-soft">
+                {order.Return.Reason} — {order.Return.Description}
+              </p>
+              {order.Return.RefundAmount != null && order.Return.Status !== "REJECTED" && (
+                <p className="text-xs text-ink-soft">Dana dikembalikan: {formatCurrency(Number(order.Return.RefundAmount) || 0)}</p>
+              )}
+            </div>
+            <Button variant="outline" size="sm" onClick={() => router.push("/dashboard/returns")}>
+              <Undo2 className="size-4" /> Buka Pengembalian
+            </Button>
           </div>
-          <Button variant="outline" size="sm" onClick={() => router.push("/dashboard/returns")}>
-            <Undo2 className="size-4" /> Buka Pengembalian
-          </Button>
+          {order.Return.Appeal && <ReturnAppealNote appeal={order.Return.Appeal} />}
+          {order.Return.ReturnShipment ? (
+            <ReturnShipmentPanel returnId={order.Return.Id} shipment={order.Return.ReturnShipment} />
+          ) : (
+            order.Return.ReturnTrackingNumber && (
+              <p className="mt-2 text-xs text-ink">
+                Dikirim balik lewat <b>{order.Return.ReturnCourier ?? "-"}</b> · resi <b className="font-mono">{order.Return.ReturnTrackingNumber}</b>
+              </p>
+            )
+          )}
         </div>
       )}
 
@@ -901,5 +1004,59 @@ export default function OrderDetailPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** Store / admin cancels a paid order: the customer gets 100% back (recorded, waiting for DOKU payout). */
+function CancelPaidOrderModal({
+  orderId,
+  orderNumber,
+  onClose,
+  onDone,
+}: {
+  orderId: string;
+  orderNumber: string | null;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [reason, setReason] = useState("");
+  const [saving, setSaving] = useState(false);
+  const submit = async () => {
+    if (reason.trim().length < 5) {
+      toast.error("Tulis alasan pembatalan (minimal 5 karakter).");
+      return;
+    }
+    setSaving(true);
+    try {
+      await apiFetch(`orders/${orderId}/cancel`, { method: "POST", json: { Reason: reason.trim() } });
+      toast.success("Pesanan dibatalkan. Refund 100% dicatat untuk customer.");
+      onDone();
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : "Gagal membatalkan pesanan.");
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Modal open onClose={onClose} title="Batalkan Pesanan" description={orderNumber ?? orderId} size="sm">
+      <div className="space-y-3">
+        <p className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
+          Pesanan ini sudah dibayar. Bila dibatalkan, stok dikembalikan, kurir yang sudah dipesan (belum dijemput) ikut dibatalkan, dan
+          dana dikembalikan <b>100%</b> ke customer lewat payout DOKU. Customer diberi tahu alasanmu.
+        </p>
+        <div className="space-y-1.5">
+          <FieldLabel required>Alasan pembatalan</FieldLabel>
+          <Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Contoh: stok bahan habis" />
+        </div>
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={onClose} disabled={saving}>
+            Kembali
+          </Button>
+          <Button variant="danger" loading={saving} onClick={submit}>
+            Batalkan Pesanan
+          </Button>
+        </div>
+      </div>
+    </Modal>
   );
 }

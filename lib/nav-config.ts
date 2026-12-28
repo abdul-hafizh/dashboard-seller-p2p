@@ -28,10 +28,13 @@ import {
   Megaphone,
   CalendarCheck2,
   ScrollText,
+  FileCheck2,
   Tag,
   Undo2,
   Star,
   Hourglass,
+  Ban,
+  TimerOff,
   PencilRuler,
   LayoutList,
   PackageOpen,
@@ -73,6 +76,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/dashboard/orders", label: "Pesanan", icon: ShoppingCart },
       // Merchant: own store · Super Admin: every store (+ marks the refund).
       { href: "/dashboard/returns", label: "Pengembalian", icon: Undo2 },
+      // Paid orders cancelled (batal otomatis / by the store / admin) and the 100% refund owed.
+      { href: "/dashboard/order-refunds", label: "Pembatalan & Refund", icon: Ban },
       // Laporan = two tabs: Rekap Keuangan (/finance) and Detail Penjualan (/sales).
       // Merchant: own store · Super Admin: Petope + every seller (scoped server-side).
       { href: "/dashboard/finance", label: "Laporan", icon: BarChart3, alsoActiveOn: ["/dashboard/sales"] },
@@ -112,6 +117,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/dashboard/shipping-methods", label: "Kurir & Layanan", icon: Truck, roles: [ROLE.SUPER_ADMIN] },
       { href: "/dashboard/order-statuses", label: "Status Pesanan", icon: ListChecks, roles: [ROLE.SUPER_ADMIN] },
       { href: "/dashboard/terms-conditions", label: "Syarat & Ketentuan", icon: ScrollText, roles: [ROLE.SUPER_ADMIN] },
+      // What a customer must read and agree to before entering the app, and who agreed to what.
+      { href: "/dashboard/customer-agreements", label: "Persetujuan Customer", icon: FileCheck2, roles: [ROLE.SUPER_ADMIN] },
       { href: "/dashboard/store-labels", label: "Label Alamat Toko", icon: Tag, roles: [ROLE.SUPER_ADMIN] },
     ],
   },
@@ -150,6 +157,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/dashboard/packing-fees", label: "Master Biaya Packing", icon: PackageOpen, roles: [ROLE.SUPER_ADMIN] },
       // Sellers are reminded on Telegram to ship a paid order within N days.
       { href: "/dashboard/order-ship-deadline", label: "Batas Kirim Seller", icon: Hourglass, roles: [ROLE.SUPER_ADMIN] },
+      // Paid orders whose shipping the seller never arranged are cancelled, money back 100%.
+      { href: "/dashboard/order-auto-cancel", label: "Batal Otomatis", icon: TimerOff, roles: [ROLE.SUPER_ADMIN] },
       // What is cut from a return refund, and the return time limits.
       { href: "/dashboard/return-settings", label: "Pengaturan Retur", icon: Undo2, roles: [ROLE.SUPER_ADMIN] },
       { href: "/dashboard/order-auto-complete", label: "Selesai Otomatis", icon: CalendarCheck2, roles: [ROLE.SUPER_ADMIN] },

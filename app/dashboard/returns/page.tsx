@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import useSWR from "swr";
 import { toast } from "sonner";
-import { Undo2, CheckCircle2, XCircle, Banknote, Search, PackageCheck, Settings2, Truck, MessageCircle, Info } from "lucide-react";
+import { Scale, Undo2, CheckCircle2, XCircle, Banknote, Search, PackageCheck, Settings2, Truck, MessageCircle, Info } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { useAuth } from "@/lib/auth-context";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -19,14 +19,17 @@ import { FieldLabel } from "@/components/ui/FieldLabel";
 import { formatCurrency, formatDateTime } from "@/lib/resources/format";
 import { ALL_TIME, PeriodFilter, periodQuery, type Period } from "@/components/ui/PeriodFilter";
 import { ExportButton } from "@/components/ui/ExportButton";
+import { ReturnShipmentPanel, ReturnAppealNote, type ReturnShipment, type ReturnAppeal } from "@/components/orders/ReturnShipmentPanel";
 
 // Pengembalian (retur): the customer asks from the app; the store (or an
 // admin) approves or rejects; the customer sends the item back — a Biteship
 // "resi retur" issued from the app (drop off at an agent, the cost deducted
 // from the refund; ReturnShipment) or their own courier with the resi typed
-// in; the store confirms it arrived; the store
-// transfers the money back itself and marks it "Dana Dikembalikan" with the
+// in; the store confirms it arrived; the store transfers the money back itself and marks it "Dana Dikembalikan" with the
 // transfer details (an admin can too). See api-meshy OrderReturnController.
+// A store that disagrees can't reject by itself: it files a banding (appeal)
+// and Petope's admin decides — upheld: the store approves; denied: the store
+// rejects and the return is cancelled (StoreActions from the API).
 //
 // DOKU payout isn't available yet, so the refund is settled between the
 // customer and the store over chat (the app tells the customer the same); the
@@ -89,24 +92,14 @@ interface OrderReturn {
   ItemReceivedAt?: string | null;
   /** Resi retur issued through Biteship (its cost is one of the Deductions). */
   ReturnShipment?: ReturnShipment | null;
+  Appeal?: ReturnAppeal | null;
+  /** What the store may do with a REQUESTED return (the appeal decides). */
+  StoreActions?: { canApprove: boolean; canReject: boolean; canAppeal: boolean };
   CanRefund?: boolean;
   StoreName?: string;
   Order?: { Id: string; OrderNumber: string | null; TotalAmount: number | string | null };
   Customer?: { Id: string; FullName: string | null; Email: string | null; Phone: string | null };
   Images?: { Id: string; FileName: string | null; SortOrder: number }[];
-}
-
-interface ReturnShipment {
-  CourierName: string;
-  CourierServiceName: string | null;
-  WaybillId: string | null;
-  ShippingCost: number;
-  Status: string;
-  StatusLabel: string;
-  LabelAvailable: boolean;
-  CreatedAt: string;
-  PickedUpAt: string | null;
-  DeliveredAt: string | null;
 }
 
 /** The store can confirm once the parcel is on its way — also a Biteship resi whose status never came back. */
@@ -121,17 +114,26 @@ const STATUS: Record<ReturnStatus, { label: string; tone: "warning" | "success" 
   REFUNDED: { label: "Dana Dikembalikan", tone: "success" },
 };
 
-/** Badge text — an approved return still waiting for the parcel back says so. */
+/** Badge text — an approved return still waiting for the parcel back says so, and so does an appeal. */
 const statusLabel = (r: OrderReturn) =>
-  r.Status === "APPROVED"
+  r.Status === "REQUESTED" && r.Appeal
+    ? r.Appeal.Status === "PENDING"
+      ? "Banding · Ditinjau Admin"
+      : r.Appeal.Status === "UPHELD"
+        ? "Banding Ditolak · Setujui Retur"
+        : "Banding Diterima · Tolak Retur"
+    : r.Status === "APPROVED"
     ? r.ReturnShippingRequired
       ? "Disetujui · Menunggu Barang Dikirim"
       : "Disetujui · Menunggu Refund"
     : (STATUS[r.Status]?.label ?? r.StatusLabel);
 
-const FILTERS: { key: "" | ReturnStatus; label: string }[] = [
+type FilterKey = "" | ReturnStatus | "APPEAL";
+
+const FILTERS: { key: FilterKey; label: string }[] = [
   { key: "", label: "Semua" },
   { key: "REQUESTED", label: "Menunggu Persetujuan" },
+  { key: "APPEAL", label: "Banding" },
   { key: "APPROVED", label: "Disetujui" },
   { key: "ITEM_SHIPPED", label: "Barang Dikirim Balik" },
   { key: "ITEM_RECEIVED", label: "Menunggu Refund" },
@@ -141,18 +143,23 @@ const FILTERS: { key: "" | ReturnStatus; label: string }[] = [
 
 const imageUrl = (r: OrderReturn, imageId: string) => `/api/backend/order-returns/${r.Id}/images/${imageId}`;
 
-type Action = { kind: "approve" | "reject" | "refund" | "receive"; row: OrderReturn };
+type Action = { kind: "approve" | "reject" | "refund" | "receive" | "appeal" | "decide"; row: OrderReturn };
 
 export default function ReturnsPage() {
   const { isAdmin, isMerchant } = useAuth();
-  const [status, setStatus] = useState<"" | ReturnStatus>("");
+  const [status, setStatus] = useState<FilterKey>("");
   const [search, setSearch] = useState("");
   const [period, setPeriod] = useState<Period>(ALL_TIME);
   const [action, setAction] = useState<Action | null>(null);
 
   const list = useSWR(isAdmin || isMerchant ? ["order-returns", status, search, period.from, period.to] : null, () =>
     apiFetch<OrderReturn[]>("order-returns", {
-      query: { status: status || undefined, search: search.trim() || undefined, ...periodQuery(period) },
+      query: {
+        status: status && status !== "APPEAL" ? status : undefined,
+        appeal: status === "APPEAL" ? "PENDING" : undefined,
+        search: search.trim() || undefined,
+        ...periodQuery(period),
+      },
     }),
   );
 
@@ -170,7 +177,7 @@ export default function ReturnsPage() {
           <p className="text-sm text-ink-soft">
             {isAdmin
               ? "Pengajuan pengembalian dari customer. Setelah toko menerima barang retur (atau tidak ada barang yang perlu dikirim balik), toko mentransfer dana ke customer lalu menandai \"Dana Dikembalikan\"."
-              : "Pengajuan pengembalian dari customer untuk pesanan tokomu. Setujui atau tolak dengan alasan yang jelas. Setelah disetujui, customer mengirim balik barang dengan ongkir sendiri (resi retur dari aplikasi — ongkirnya dipotong dari dana retur — atau kurir pilihannya) — tekan \"Barang Diterima\" saat paketnya sampai, transfer dananya ke customer, lalu tekan \"Dana Dikembalikan\"."}
+              : "Pengajuan pengembalian dari customer untuk pesanan tokomu. Setujui, atau ajukan banding ke admin Petope jika tidak setuju (retur hanya bisa ditolak setelah admin menolaknya). Setelah disetujui, customer mengirim balik barang dengan ongkir sendiri (resi retur dari aplikasi — ongkirnya dipotong dari dana retur — atau kurir pilihannya) — tekan \"Barang Diterima\" saat paketnya sampai, transfer dananya ke customer, lalu tekan \"Dana Dikembalikan\"."}
           </p>
         </div>
         {isAdmin && (
@@ -195,7 +202,7 @@ export default function ReturnsPage() {
             <PeriodFilter value={period} onChange={setPeriod} label="Tanggal pengajuan" />
             <ExportButton
               path="order-returns/export"
-              query={{ status: status || undefined, search: search.trim() || undefined, ...periodQuery(period) }}
+              query={{ status: status && status !== "APPEAL" ? status : undefined, search: search.trim() || undefined, ...periodQuery(period) }}
             />
           </div>
         </CardHeader>
@@ -245,6 +252,8 @@ export default function ReturnsPage() {
                     <p className="mt-0.5 whitespace-pre-line text-ink-soft">{r.Description}</p>
                   </div>
 
+                  {r.Appeal && <ReturnAppealNote appeal={r.Appeal} />}
+
                   <RefundDetails r={r} />
 
                   {awaitingRefund(r) && (
@@ -261,36 +270,7 @@ export default function ReturnsPage() {
                     </p>
                   )}
 
-                  {r.ReturnShipment && (
-                    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border p-2.5 text-sm text-ink">
-                      <span className="flex items-center gap-1.5">
-                        <Truck className="size-4 text-ink-soft" />
-                        Resi retur <b>{r.ReturnShipment.CourierName}</b>
-                        {r.ReturnShipment.CourierServiceName ? ` ${r.ReturnShipment.CourierServiceName}` : ""}
-                        {r.ReturnShipment.WaybillId && (
-                          <>
-                            {" "}
-                            · <b className="font-mono">{r.ReturnShipment.WaybillId}</b>
-                          </>
-                        )}
-                      </span>
-                      <Badge tone={r.ReturnShipment.Status === "DELIVERED" ? "success" : "info"}>{r.ReturnShipment.StatusLabel}</Badge>
-                      <span className="text-xs text-ink-soft">
-                        Ongkir {formatCurrency(r.ReturnShipment.ShippingCost)} (dipotong dari dana retur) · diterbitkan {formatDateTime(r.ReturnShipment.CreatedAt)}
-                        {r.ReturnShipment.DeliveredAt ? ` · sampai ${formatDateTime(r.ReturnShipment.DeliveredAt)}` : ""}
-                      </span>
-                      {r.ReturnShipment.LabelAvailable && (
-                        <a
-                          href={`/api/backend/order-returns/${r.Id}/label`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-xs font-semibold text-brand-purple underline underline-offset-2"
-                        >
-                          Lihat label
-                        </a>
-                      )}
-                    </div>
-                  )}
+                  {r.ReturnShipment && <ReturnShipmentPanel returnId={r.Id} shipment={r.ReturnShipment} />}
 
                   {r.ReturnTrackingNumber && !r.ReturnShipment && (
                     <p className="mt-3 flex flex-wrap items-center gap-1.5 text-sm text-ink">
@@ -321,14 +301,39 @@ export default function ReturnsPage() {
                   )}
 
                   <div className="mt-3 flex flex-wrap justify-end gap-2">
-                    {r.Status === "REQUESTED" && (
+                    {r.Status === "REQUESTED" && isAdmin && (
                       <>
-                        <Button size="sm" type="button" onClick={() => setAction({ kind: "approve", row: r })}>
+                        {r.Appeal?.Status === "PENDING" && (
+                          <Button size="sm" type="button" onClick={() => setAction({ kind: "decide", row: r })}>
+                            <Scale className="size-4" /> Putuskan Banding
+                          </Button>
+                        )}
+                        <Button size="sm" type="button" variant={r.Appeal?.Status === "PENDING" ? "outline" : "primary"} onClick={() => setAction({ kind: "approve", row: r })}>
                           <CheckCircle2 className="size-4" /> Setujui
                         </Button>
                         <Button size="sm" type="button" variant="outline" onClick={() => setAction({ kind: "reject", row: r })}>
                           <XCircle className="size-4" /> Tolak
                         </Button>
+                      </>
+                    )}
+                    {r.Status === "REQUESTED" && !isAdmin && (
+                      <>
+                        {r.Appeal?.Status === "PENDING" && <span className="self-center text-xs text-ink-soft">Menunggu keputusan admin Petope…</span>}
+                        {(r.StoreActions?.canApprove ?? true) && (
+                          <Button size="sm" type="button" onClick={() => setAction({ kind: "approve", row: r })}>
+                            <CheckCircle2 className="size-4" /> Setujui
+                          </Button>
+                        )}
+                        {r.StoreActions?.canAppeal && (
+                          <Button size="sm" type="button" variant="outline" onClick={() => setAction({ kind: "appeal", row: r })}>
+                            <Scale className="size-4" /> Ajukan Banding
+                          </Button>
+                        )}
+                        {r.StoreActions?.canReject && (
+                          <Button size="sm" type="button" variant={r.Appeal ? "danger" : "outline"} onClick={() => setAction({ kind: "reject", row: r })}>
+                            <XCircle className="size-4" /> {r.Appeal ? "Tolak (Retur Batal)" : "Tolak"}
+                          </Button>
+                        )}
                       </>
                     )}
                     {canReceive(r) && (
@@ -414,6 +419,22 @@ const ACTION_TEXT = {
     done: "Pengembalian ditolak",
     required: true,
   },
+  appeal: {
+    title: "Ajukan Banding ke Admin",
+    button: "Kirim Banding",
+    note: "Alasan banding (minimal 10 karakter)",
+    placeholder: "Contoh: barang dikirim dalam kondisi baik (ada foto packing), kerusakan terjadi karena pemakaian",
+    done: "Banding dikirim. Admin Petope akan meninjau dan memutuskannya.",
+    required: true,
+  },
+  decide: {
+    title: "Putuskan Banding Toko",
+    button: "Simpan Keputusan",
+    note: "Alasan keputusan (dikirim ke toko dan customer)",
+    placeholder: "Contoh: foto customer jelas menunjukkan cacat produksi",
+    done: "Keputusan banding disimpan.",
+    required: true,
+  },
   refund: {
     title: "Tandai Dana Dikembalikan",
     button: "Simpan",
@@ -426,14 +447,25 @@ const ACTION_TEXT = {
 
 function ActionModal({ action, onClose, onDone }: { action: Action; onClose: () => void; onDone: () => void }) {
   const [note, setNote] = useState("");
+  const [decision, setDecision] = useState<"UPHOLD" | "DENY" | null>(null);
   const [saving, setSaving] = useState(false);
   const text = ACTION_TEXT[action.kind];
   const r = action.row;
+  // The store rejecting after the admin denied the return: the admin's reason is used when left empty.
+  const required = text.required && !(action.kind === "reject" && r.Appeal?.Status === "DENIED");
+  const minLength = action.kind === "appeal" ? 10 : 5;
 
   const submit = async () => {
     setSaving(true);
     try {
-      await apiFetch(`order-returns/${r.Id}/${action.kind}`, { method: "POST", json: { Note: note.trim() || undefined } });
+      const path = action.kind === "decide" ? "appeal/decide" : action.kind;
+      const json =
+        action.kind === "appeal"
+          ? { Reason: note.trim() }
+          : action.kind === "decide"
+            ? { Decision: decision, Note: note.trim() }
+            : { Note: note.trim() || undefined };
+      await apiFetch(`order-returns/${r.Id}/${path}`, { method: "POST", json });
       toast.success(text.done);
       onDone();
       onClose();
@@ -460,6 +492,34 @@ function ActionModal({ action, onClose, onDone }: { action: Action; onClose: () 
               : "Barang tidak diterima customer, jadi tidak ada yang dikirim balik. Customer akan menghubungi tokomu melalui chat untuk pengembalian dana; toko yang mentransfer (payout DOKU belum tersedia) dan nominalnya diganti ke saldo toko. Penjualan pesanan ini tidak masuk saldo."}
           </p>
         )}
+        {action.kind === "appeal" && (
+          <p className="rounded-xl bg-surface-muted/60 p-3 text-sm text-ink-soft">
+            Admin Petope akan meninjau foto dan keterangan customer serta alasan banding Anda. Jika admin menyetujui pengembalian, Anda
+            menekan &quot;Setujui&quot;; jika admin menolaknya, Anda menekan &quot;Tolak&quot; dan retur batal. Banding hanya bisa diajukan sekali.
+          </p>
+        )}
+        {action.kind === "decide" && (
+          <div className="space-y-2">
+            {r.Appeal && <ReturnAppealNote appeal={r.Appeal} />}
+            <div className="grid grid-cols-2 gap-2">
+              <Button type="button" variant={decision === "UPHOLD" ? "primary" : "outline"} onClick={() => setDecision("UPHOLD")}>
+                <CheckCircle2 className="size-4" /> Setujui Retur
+              </Button>
+              <Button type="button" variant={decision === "DENY" ? "danger" : "outline"} onClick={() => setDecision("DENY")}>
+                <XCircle className="size-4" /> Tolak Retur
+              </Button>
+            </div>
+            <p className="text-xs text-ink-soft">
+              Setujui retur: toko wajib menyetujui pengembalian. Tolak retur: toko menolaknya dan retur batal.
+            </p>
+          </div>
+        )}
+        {action.kind === "reject" && r.Appeal?.Status === "DENIED" && (
+          <p className="rounded-xl bg-surface-muted/60 p-3 text-sm text-ink-soft">
+            Admin Petope menolak pengembalian ini. Setelah ditolak, retur batal dan pesanan kembali ke status sebelumnya. Alasan boleh dikosongkan
+            (dipakai alasan dari admin).
+          </p>
+        )}
         {action.kind === "receive" && (
           <p className="rounded-xl bg-surface-muted/60 p-3 text-sm text-ink-soft">
             Pastikan paket resi {r.ReturnTrackingNumber ?? r.ReturnShipment?.WaybillId ?? "-"} sudah sampai dan barangnya sesuai. Jika barang tidak sesuai, jangan tekan ini —
@@ -474,7 +534,7 @@ function ActionModal({ action, onClose, onDone }: { action: Action; onClose: () 
           </p>
         )}
         <div>
-          <FieldLabel htmlFor="return-note" required={text.required}>
+          <FieldLabel htmlFor="return-note" required={required}>
             {text.note}
           </FieldLabel>
           <Textarea id="return-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder={text.placeholder} />
@@ -488,7 +548,7 @@ function ActionModal({ action, onClose, onDone }: { action: Action; onClose: () 
             variant={action.kind === "reject" ? "danger" : "primary"}
             onClick={submit}
             loading={saving}
-            disabled={text.required && note.trim().length < 5}
+            disabled={(required && note.trim().length < minLength) || (action.kind === "decide" && !decision)}
           >
             {text.button}
           </Button>
