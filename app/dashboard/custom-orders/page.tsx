@@ -178,16 +178,20 @@ export default function CustomOrdersPage() {
     () => apiFetch<PrintFileRow[]>("print-files", { query: { customerUserId: selectedCustomer!.Id, unlinked: 1 } }),
   );
   const customerFiles = filesData?.data ?? [];
-  // Picked files with jasa edit: the admin's price per file, added by the server.
+  // Picked files with jasa edit: the store's own price for the penawaran, else
+  // the admin's benchmark per file (the server applies the same rule).
   const fees = useEditServiceFees();
   const editCount = customerFiles.filter((f) => f.EditServiceRequested && selectedFileIds.includes(f.Id)).length;
-  const editFee = fees.printFile * editCount;
+  const [editFeeInput, setEditFeeInput] = useState("");
+  const benchmarkEditFee = fees.printFile * editCount;
+  const editFee = editFeeInput.trim() ? Math.max(0, Math.round(Number(editFeeInput)) || 0) : benchmarkEditFee;
 
   async function editQuote(q: Quote) {
     if (!q.Customer) return;
     await pickCustomer(q.Customer);
     setEditingQuote(q);
     setSelectedFileIds((q.PrintFiles ?? []).map((f) => f.Id));
+    setEditFeeInput(q.EditServiceFee ? String(Math.round(Number(q.EditServiceFee))) : "");
     setForm((prev) => ({
       ...prev,
       quantity: String(q.Quantity || 1),
@@ -404,12 +408,14 @@ export default function CustomOrdersPage() {
         packageWeight: packageGrams(form.packageWeight),
         notes: form.notes || undefined,
         printFileIds: selectedFileIds,
+        ...(editCount > 0 ? { editServiceFee: editFee } : {}),
       };
       const res = editingQuote
         ? await apiFetch<Quote>(`custom-quotes/${editingQuote.Id}`, { method: "PUT", json })
         : await apiFetch<Quote>("custom-quotes", { method: "POST", json });
       setCreatedOrder(res.data);
       setEditingQuote(null);
+      setEditFeeInput("");
       await Promise.all([mutateQuotes(), mutateFiles()]);
       toast.success(res.message || "Penawaran terkirim ke chat customer.");
     } catch (error) {
@@ -638,14 +644,27 @@ export default function CustomOrdersPage() {
               </div>
               {editCount > 0 && (
                 <div className="rounded-xl border border-brand-orange/30 bg-brand-orange/10 p-3 sm:col-span-2">
-                  <p className="text-sm font-semibold text-ink">
-                    Jasa edit: {editFee > 0 ? formatCurrency(editFee) : fees.loaded ? "tarif belum diatur admin" : "…"}
-                    {editFee > 0 && editCount > 1 && <span className="font-normal text-ink-soft"> ({editCount} file × {formatCurrency(fees.printFile)})</span>}
-                  </p>
+                  <FieldLabel htmlFor="quote-edit-fee">Harga jasa edit (Rp, sebelum PPN)</FieldLabel>
+                  <Input
+                    id="quote-edit-fee"
+                    type="number"
+                    min={1}
+                    step={500}
+                    inputMode="numeric"
+                    className="max-w-xs"
+                    value={editFeeInput}
+                    onChange={(e) => setEditFeeInput(e.target.value)}
+                    placeholder={benchmarkEditFee ? String(benchmarkEditFee) : "Isi harga jasa edit"}
+                  />
                   <p className="mt-1 text-xs text-ink-soft">
-                    {editFee > 0 || !fees.loaded
-                      ? "Customer memakai jasa edit. Tarifnya dari admin dan otomatis ditambahkan ke total penawaran (kena PPN, tanpa diskon membership)."
-                      : "Hubungi admin Petope untuk mengisi tarif jasa edit sebelum mengirim penawaran."}
+                    Customer meminta jasa edit untuk {editCount} file. Patokan admin:{" "}
+                    {benchmarkEditFee > 0
+                      ? `${formatCurrency(benchmarkEditFee)}${editCount > 1 ? ` (${editCount} file × ${formatCurrency(fees.printFile)})` : ""}`
+                      : fees.loaded
+                        ? "belum diatur"
+                        : "…"}
+                    . Kosongkan untuk memakai patokan, atau isi harga Anda sendiri untuk semua file ini. Ditambahkan ke total
+                    penawaran (kena PPN, tanpa diskon membership) dan menjadi hak Anda — customer bisa setuju atau menolak.
                   </p>
                 </div>
               )}

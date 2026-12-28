@@ -7,8 +7,8 @@ const ENDPOINT = "system-settings/edit-service-rules";
 
 /**
  * The admin's jasa edit prices (Aturan Jasa Edit, rupiah before PPN): for one
- * prompt design and one ready-to-print file. 0 = not set yet. Sellers only see
- * them — the server applies them itself.
+ * prompt design and one ready-to-print file. 0 = not set yet. A benchmark: the
+ * store may type its own price per order (it stays on that order only).
  */
 export function useEditServiceFees() {
   const { data } = useSWR([ENDPOINT, "fees"], () => apiFetch<{ PromptFee?: number; PrintFileFee?: number }>(ENDPOINT));

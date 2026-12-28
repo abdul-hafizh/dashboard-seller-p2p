@@ -40,6 +40,9 @@ interface SellerFinance {
   SellerFee: number;
   MerchantServiceFee?: number;
   MerchantTax?: number;
+  /** Service charge customers paid and its PPN — the seller's. */
+  ServiceCharge?: number;
+  ServiceChargeTax?: number;
   Earnings: number;
   EarningsCompleted: number;
   EarningsInProgress: number;
@@ -60,9 +63,6 @@ interface FinanceReport {
     SellerFee: number;
     MerchantServiceFee?: number;
     CustomerServiceFee?: number;
-    /** Service charge customers paid (Petope's income) and the PPN on it (in TaxToRemit). */
-    CustomerServiceCharge?: number;
-    CustomerServiceChargeTax?: number;
     MerchantTax?: number;
     /** Hak seller — completed orders only. */
     OwedToSellers: number;
@@ -204,14 +204,14 @@ export default function FinancePage() {
                     icon={Landmark}
                     label="Pendapatan Petope"
                     value={formatCurrency(platform.Income)}
-                    hint="Biaya layanan + fee transaksi dari seller + service charge customer + token − subsidi promo, sebelum potongan DOKU / Google"
+                    hint="Biaya layanan + fee transaksi dari seller + token − subsidi promo, sebelum potongan DOKU / Google"
                     emphasis
                   />
                   <Stat
                     icon={HandCoins}
                     label="Hak Seller"
                     value={formatCurrency(platform.OwedToSellers)}
-                    hint={`Hanya pesanan selesai (harga dasar − fee transaksi − admin fee). ${formatCurrency(platform.HeldForSellers ?? 0)} masih tertahan di pesanan yang belum selesai.`}
+                    hint={`Hanya pesanan selesai (harga dasar − fee transaksi − admin fee + service charge). ${formatCurrency(platform.HeldForSellers ?? 0)} masih tertahan di pesanan yang belum selesai.`}
                   />
                   <Stat
                     icon={Truck}
@@ -232,10 +232,6 @@ export default function FinancePage() {
                       <div className="flex justify-between">
                         <dt className="text-ink-soft">Biaya layanan dari seller</dt>
                         <dd className="font-semibold text-ink">{formatCurrency(platform.ServiceFee)}</dd>
-                      </div>
-                      <div className="flex justify-between">
-                        <dt className="text-ink-soft">Service charge dari customer (tanpa PPN)</dt>
-                        <dd className="font-semibold text-ink">{formatCurrency(platform.CustomerServiceCharge ?? 0)}</dd>
                       </div>
                       <div className="flex justify-between">
                         <dt className="text-ink-soft">Token via DOKU · {tokens.Gateway.Orders} trx · {tokens.Gateway.Tokens.toLocaleString("id-ID")} token</dt>
@@ -280,12 +276,6 @@ export default function FinancePage() {
                         <dt className="text-ink-soft">PPN untuk disetor</dt>
                         <dd className="text-ink">− {formatCurrency(platform.TaxToRemit)}</dd>
                       </div>
-                      {(platform.CustomerServiceChargeTax ?? 0) > 0 && (
-                        <div className="flex justify-between pl-3 text-xs">
-                          <dt className="text-ink-faint">termasuk PPN service charge</dt>
-                          <dd className="text-ink-faint">{formatCurrency(platform.CustomerServiceChargeTax)}</dd>
-                        </div>
-                      )}
                     </dl>
                     {report.Payouts && (
                       <div className="mt-3 border-t border-border pt-3">
@@ -346,7 +336,7 @@ export default function FinancePage() {
                   icon={Wallet}
                   label="Hak Seller (Pesanan Selesai)"
                   value={formatCurrency(totals.Earnings ?? 0)}
-                  hint="Hanya pesanan yang sudah diterima customer, setelah potongan fee transaksi + admin fee. Bisa dicairkan."
+                  hint={`Hanya pesanan yang sudah diterima customer, setelah potongan fee transaksi + admin fee, ditambah service charge + PPN-nya (${formatCurrency((totals.ServiceCharge ?? 0) + (totals.ServiceChargeTax ?? 0))} di periode ini). Bisa dicairkan.`}
                   emphasis
                 />
                 <Stat
@@ -380,6 +370,7 @@ export default function FinancePage() {
                           <th className="whitespace-nowrap px-4 py-3">Seller</th>
                           <th className="whitespace-nowrap px-4 py-3 text-right">Selesai / Pesanan</th>
                           <th className="whitespace-nowrap px-4 py-3 text-right">Penjualan Kotor</th>
+                          <th className="whitespace-nowrap px-4 py-3 text-right">Service Charge (+PPN)</th>
                           <th className="whitespace-nowrap px-4 py-3 text-right">Hak Seller (Selesai)</th>
                           <th className="whitespace-nowrap px-4 py-3 text-right">Tertahan (Belum Selesai)</th>
                         </tr>
@@ -395,6 +386,7 @@ export default function FinancePage() {
                               {s.CompletedOrders}/{s.Orders}
                             </td>
                             <td className="whitespace-nowrap px-4 py-3 text-right text-ink">{formatCurrency(s.GrossSales)}</td>
+                            <td className="whitespace-nowrap px-4 py-3 text-right text-ink">{formatCurrency((s.ServiceCharge ?? 0) + (s.ServiceChargeTax ?? 0))}</td>
                             <td className="whitespace-nowrap px-4 py-3 text-right font-bold text-success">{formatCurrency(s.Earnings)}</td>
                             <td className="whitespace-nowrap px-4 py-3 text-right text-ink-soft">{formatCurrency(s.EarningsInProgress)}</td>
                           </tr>
@@ -407,7 +399,7 @@ export default function FinancePage() {
               <Note>
                 <p>
                   Penjualan bersih = harga produk dan jasa edit setelah diskon membership (yang dibayar customer, tanpa ongkir). Diskon membership hanya memotong harga produk via prompt dan siap print — jasa edit, produk jadi, dan token tidak didiskon; pesanan sebelum aturan ini tetap memakai diskon lamanya. Pembayarannya masuk ke
-                  rekening DOKU pusat. Hak seller hanya dihitung dari pesanan yang sudah selesai (diterima customer) dan sudah dipotong fee transaksi + admin fee; pesanan yang belum selesai tercatat sebagai tertahan; rinciannya per pesanan ada di detail pesanan. PPN dibayar customer dan disetor Petope.
+                  rekening DOKU pusat. Hak seller hanya dihitung dari pesanan yang sudah selesai (diterima customer) dan sudah dipotong fee transaksi + admin fee, ditambah service charge beserta PPN-nya; pesanan yang belum selesai tercatat sebagai tertahan; rinciannya per pesanan ada di detail pesanan. PPN atas harga produk dibayar customer dan disetor Petope; PPN service charge masuk ke seller (disetor seller).
                 </p>
                 <p>Periode dihitung dari tanggal pembayaran pesanan.</p>
               </Note>

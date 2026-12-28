@@ -21,8 +21,10 @@ import { ALL_TIME, PeriodFilter, periodQuery, type Period } from "@/components/u
 import { ExportButton } from "@/components/ui/ExportButton";
 
 // Pengembalian (retur): the customer asks from the app; the store (or an
-// admin) approves or rejects; the customer sends the item back (own courier,
-// own cost) and enters the resi; the store confirms it arrived; the store
+// admin) approves or rejects; the customer sends the item back — a Biteship
+// "resi retur" issued from the app (drop off at an agent, the cost deducted
+// from the refund; ReturnShipment) or their own courier with the resi typed
+// in; the store confirms it arrived; the store
 // transfers the money back itself and marks it "Dana Dikembalikan" with the
 // transfer details (an admin can too). See api-meshy OrderReturnController.
 //
@@ -59,7 +61,7 @@ type ReturnStatus = "REQUESTED" | "APPROVED" | "ITEM_SHIPPED" | "ITEM_RECEIVED" 
 
 interface RefundBreakdown {
   PaidAmount: number;
-  Deductions: { Code: string; Label: string; Amount: number }[];
+  Deductions: { Key?: string; Code?: string; Label: string; Amount: number }[];
   DeductionAmount: number;
   RefundAmount: number;
 }
@@ -85,12 +87,30 @@ interface OrderReturn {
   ReturnTrackingNumber?: string | null;
   ReturnShippedAt?: string | null;
   ItemReceivedAt?: string | null;
+  /** Resi retur issued through Biteship (its cost is one of the Deductions). */
+  ReturnShipment?: ReturnShipment | null;
   CanRefund?: boolean;
   StoreName?: string;
   Order?: { Id: string; OrderNumber: string | null; TotalAmount: number | string | null };
   Customer?: { Id: string; FullName: string | null; Email: string | null; Phone: string | null };
   Images?: { Id: string; FileName: string | null; SortOrder: number }[];
 }
+
+interface ReturnShipment {
+  CourierName: string;
+  CourierServiceName: string | null;
+  WaybillId: string | null;
+  ShippingCost: number;
+  Status: string;
+  StatusLabel: string;
+  LabelAvailable: boolean;
+  CreatedAt: string;
+  PickedUpAt: string | null;
+  DeliveredAt: string | null;
+}
+
+/** The store can confirm once the parcel is on its way — also a Biteship resi whose status never came back. */
+const canReceive = (r: OrderReturn) => r.Status === "ITEM_SHIPPED" || (r.Status === "APPROVED" && !!r.ReturnShipment);
 
 const STATUS: Record<ReturnStatus, { label: string; tone: "warning" | "success" | "error" | "info" }> = {
   REQUESTED: { label: "Menunggu Persetujuan", tone: "warning" },
@@ -150,7 +170,7 @@ export default function ReturnsPage() {
           <p className="text-sm text-ink-soft">
             {isAdmin
               ? "Pengajuan pengembalian dari customer. Setelah toko menerima barang retur (atau tidak ada barang yang perlu dikirim balik), toko mentransfer dana ke customer lalu menandai \"Dana Dikembalikan\"."
-              : "Pengajuan pengembalian dari customer untuk pesanan tokomu. Setujui atau tolak dengan alasan yang jelas. Setelah disetujui, customer mengirim balik barang dengan ongkir sendiri — tekan \"Barang Diterima\" saat paketnya sampai, transfer dananya ke customer, lalu tekan \"Dana Dikembalikan\"."}
+              : "Pengajuan pengembalian dari customer untuk pesanan tokomu. Setujui atau tolak dengan alasan yang jelas. Setelah disetujui, customer mengirim balik barang dengan ongkir sendiri (resi retur dari aplikasi — ongkirnya dipotong dari dana retur — atau kurir pilihannya) — tekan \"Barang Diterima\" saat paketnya sampai, transfer dananya ke customer, lalu tekan \"Dana Dikembalikan\"."}
           </p>
         </div>
         {isAdmin && (
@@ -241,7 +261,38 @@ export default function ReturnsPage() {
                     </p>
                   )}
 
-                  {r.ReturnTrackingNumber && (
+                  {r.ReturnShipment && (
+                    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border p-2.5 text-sm text-ink">
+                      <span className="flex items-center gap-1.5">
+                        <Truck className="size-4 text-ink-soft" />
+                        Resi retur <b>{r.ReturnShipment.CourierName}</b>
+                        {r.ReturnShipment.CourierServiceName ? ` ${r.ReturnShipment.CourierServiceName}` : ""}
+                        {r.ReturnShipment.WaybillId && (
+                          <>
+                            {" "}
+                            · <b className="font-mono">{r.ReturnShipment.WaybillId}</b>
+                          </>
+                        )}
+                      </span>
+                      <Badge tone={r.ReturnShipment.Status === "DELIVERED" ? "success" : "info"}>{r.ReturnShipment.StatusLabel}</Badge>
+                      <span className="text-xs text-ink-soft">
+                        Ongkir {formatCurrency(r.ReturnShipment.ShippingCost)} (dipotong dari dana retur) · diterbitkan {formatDateTime(r.ReturnShipment.CreatedAt)}
+                        {r.ReturnShipment.DeliveredAt ? ` · sampai ${formatDateTime(r.ReturnShipment.DeliveredAt)}` : ""}
+                      </span>
+                      {r.ReturnShipment.LabelAvailable && (
+                        <a
+                          href={`/api/backend/order-returns/${r.Id}/label`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-xs font-semibold text-brand-purple underline underline-offset-2"
+                        >
+                          Lihat label
+                        </a>
+                      )}
+                    </div>
+                  )}
+
+                  {r.ReturnTrackingNumber && !r.ReturnShipment && (
                     <p className="mt-3 flex flex-wrap items-center gap-1.5 text-sm text-ink">
                       <Truck className="size-4 text-ink-soft" />
                       Dikirim balik lewat <b>{r.ReturnCourier ?? "-"}</b> · resi <b className="font-mono">{r.ReturnTrackingNumber}</b>
@@ -280,7 +331,7 @@ export default function ReturnsPage() {
                         </Button>
                       </>
                     )}
-                    {r.Status === "ITEM_SHIPPED" && (
+                    {canReceive(r) && (
                       <Button size="sm" type="button" onClick={() => setAction({ kind: "receive", row: r })}>
                         <PackageCheck className="size-4" /> Barang Diterima
                       </Button>
@@ -309,20 +360,22 @@ export default function ReturnsPage() {
 }
 
 /**
- * Only returns asked before the full-refund rule had cuts (paid without shipping − cuts);
- * a full refund needs no breakdown.
+ * The refund when something is cut from it: the resi retur's shipping cost, or
+ * — returns asked before the full-refund rule — the old cuts (paid without
+ * shipping − cuts). A full refund needs no breakdown.
  */
 function RefundDetails({ r }: { r: OrderReturn }) {
   const b = r.RefundBreakdown;
   if (!b || !b.Deductions?.length) return null;
+  const legacy = b.Deductions.some((d) => d.Key !== "RETURN_SHIPPING");
   return (
     <div className="mt-3 max-w-md space-y-0.5 text-xs">
       <div className="flex justify-between gap-3">
-        <span className="text-ink-soft">Dibayar customer (tanpa ongkir)</span>
+        <span className="text-ink-soft">{legacy ? "Dibayar customer (tanpa ongkir)" : "Dibayar customer"}</span>
         <span className="font-semibold tabular-nums">{formatCurrency(b.PaidAmount)}</span>
       </div>
       {b.Deductions.map((d) => (
-        <div key={d.Code} className="flex justify-between gap-3">
+        <div key={d.Key ?? d.Code ?? d.Label} className="flex justify-between gap-3">
           <span className="text-ink-soft">{d.Label}</span>
           <span className="tabular-nums text-error">− {formatCurrency(d.Amount)}</span>
         </div>
@@ -331,7 +384,7 @@ function RefundDetails({ r }: { r: OrderReturn }) {
         <span className="font-semibold">Dana dikembalikan</span>
         <span className="font-bold tabular-nums">{formatCurrency(b.RefundAmount)}</span>
       </div>
-      <p className="text-ink-faint">Pengajuan lama (sebelum aturan dana penuh): ongkir pesanan tidak dikembalikan.</p>
+      {legacy && <p className="text-ink-faint">Pengajuan lama (sebelum aturan dana penuh): ongkir pesanan tidak dikembalikan.</p>}
     </div>
   );
 }
@@ -409,7 +462,7 @@ function ActionModal({ action, onClose, onDone }: { action: Action; onClose: () 
         )}
         {action.kind === "receive" && (
           <p className="rounded-xl bg-surface-muted/60 p-3 text-sm text-ink-soft">
-            Pastikan paket resi {r.ReturnTrackingNumber ?? "-"} sudah sampai dan barangnya sesuai. Jika barang tidak sesuai, jangan tekan ini —
+            Pastikan paket resi {r.ReturnTrackingNumber ?? r.ReturnShipment?.WaybillId ?? "-"} sudah sampai dan barangnya sesuai. Jika barang tidak sesuai, jangan tekan ini —
             hubungi admin Petope.
           </p>
         )}

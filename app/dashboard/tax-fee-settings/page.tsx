@@ -18,7 +18,7 @@ interface TaxAndFees {
   sellerFeeAmount: number;
   minPayoutAmount: number;
   customerAppFeeAmount: number;
-  /** Service charge the customer pays Petope (% of price after discount, PPN on top). */
+  /** Service charge the customer pays the seller (% of price after discount, PPN on top). */
   customerServiceChargePercent?: number;
   /** False until scripts/add-order-service-charge.js has run on the server. */
   serviceChargeReady?: boolean;
@@ -233,9 +233,9 @@ export default function TaxFeeSettingsPage() {
                   <Percent className="size-4" /> Service Charge Customer (%)
                 </FieldLabel>
                 <p className="text-xs text-ink-soft">
-                  Persentase dari <b>harga barang setelah diskon</b> yang dibayar <b>customer kepada Petope</b> di setiap pesanan,
+                  Persentase dari <b>harga barang setelah diskon</b> yang dibayar <b>customer kepada seller</b> di setiap pesanan,
                   ditambah <b>PPN</b> sesuai persentase pajak di atas. Tidak dihitung dari ongkir, packing, atau biaya jasa aplikasi,
-                  tidak berlaku untuk pembelian token AI, dan bukan bagian hak seller. Tampil di checkout aplikasi, detail pesanan,
+                  tidak berlaku untuk pembelian token AI. Service charge beserta PPN-nya <b>masuk ke hak seller</b>. Tampil di checkout aplikasi, detail pesanan,
                   dan invoice customer maupun seller. Isi 0 untuk menonaktifkan. Contoh: 5% dari Rp 100.000 → service charge Rp 5.000
                   + PPN Rp 550. Berlaku untuk pesanan baru dan harga yang dihitung ulang.
                 </p>

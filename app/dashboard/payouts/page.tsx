@@ -27,6 +27,8 @@ interface Balance {
   SellerFee: number;
   ServiceFee?: number;
   MerchantTax?: number;
+  /** Service charge customers paid, PPN included — the seller's. */
+  ServiceCharge?: number;
   RefundedReturns?: number;
   RefundCredit?: number;
   Earned: number;
@@ -247,6 +249,9 @@ function MerchantPayouts() {
               <div className="flex justify-between"><dt className="text-ink-soft">Biaya layanan{b.ServiceFeePercent ? ` (saat ini ${b.ServiceFeePercent}%)` : ""}</dt><dd className="text-error">− {formatCurrency(b.ServiceFee ?? 0)}</dd></div>
               {((b.MerchantTax ?? 0) > 0 || (b.TaxPercent ?? 0) > 0) && (
                 <div className="flex justify-between"><dt className="text-ink-soft">PPN (seller PKP{b.TaxPercent ? `, saat ini ${b.TaxPercent}%` : ""})</dt><dd className="text-error">− {formatCurrency(b.MerchantTax ?? 0)}</dd></div>
+              )}
+              {(b.ServiceCharge ?? 0) > 0 && (
+                <div className="flex justify-between"><dt className="text-ink-soft">Service charge dari customer (termasuk PPN)</dt><dd className="text-success">+ {formatCurrency(b.ServiceCharge ?? 0)}</dd></div>
               )}
               {(b.RefundCredit ?? 0) > 0 && (
                 <div className="flex justify-between"><dt className="text-ink-soft">Penggantian dana retur ({b.RefundedReturns ?? 0} retur yang Anda transfer ke customer)</dt><dd className="text-success">+ {formatCurrency(b.RefundCredit ?? 0)}</dd></div>

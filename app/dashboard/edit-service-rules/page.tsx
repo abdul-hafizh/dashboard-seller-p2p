@@ -144,7 +144,7 @@ export default function EditServiceRulesPage() {
                 </table>
               </div>
               <div className="flex max-w-2xl flex-col gap-3 rounded-xl border border-border bg-surface-muted/40 p-4">
-                <p className="text-sm font-semibold text-ink">Tarif jasa edit</p>
+                <p className="text-sm font-semibold text-ink">Tarif patokan jasa edit</p>
                 <div className="grid gap-3 sm:grid-cols-2">
                   {FEES.map((f) => (
                     <div key={f.key} className="flex flex-col gap-1.5">
@@ -166,9 +166,11 @@ export default function EditServiceRulesPage() {
                   ))}
                 </div>
                 <p className="text-xs text-ink-faint">
-                  Tarif ini otomatis ditambahkan ke pesanan yang memakai jasa edit (belum termasuk PPN, tidak kena diskon membership).
-                  Seller tidak mengisi atau menego harganya. Selama tarif kosong, pesanan dengan jasa edit tidak bisa diproses.
-                  Perubahan tarif berlaku untuk pesanan baru.
+                  Tarif ini adalah <b>patokan</b> (belum termasuk PPN, tidak kena diskon membership): dipakai sebagai harga awal
+                  jasa edit di aplikasi customer dan di form seller. Seller bisa mengubah harga jasa edit di tiap pesanan (saat
+                  konfirmasi berat &amp; harga desain atau saat mengirim penawaran File Siap Print). Harga dari seller hanya tersimpan
+                  di pesanan itu — tidak mengubah tarif di sini — lalu dibayar customer (atau ditolak) dan masuk ke laporan keuangan
+                  sebagai hak seller. Perubahan tarif patokan berlaku untuk pesanan baru.
                 </p>
               </div>
               <div>

@@ -2,12 +2,11 @@
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { AlertCircle, ArrowLeft, Check, CheckCheck, Clock, Loader2, Pencil, Reply, RotateCw, Trash2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, Check, CheckCheck, Clock, Loader2, Pencil, Reply, RotateCw } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api-client";
 import { chatFileUrl, useChatEvent } from "@/lib/chat/chat-provider";
 import { dayLabel, presenceLabel, richSegments, sameDay, sameId, timeLabel } from "@/lib/chat/format";
 import type { ChatAttachment, ChatChannel, ChatMessage } from "@/lib/chat/types";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { cn } from "@/lib/utils";
 import { ChatAvatar } from "./ChannelList";
 import { Composer } from "./Composer";
@@ -37,8 +36,6 @@ export function ChannelView({ channel, myId, onBack }: { channel: ChatChannel; m
   const [typing, setTyping] = useState(false);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [editing, setEditing] = useState<ChatMessage | null>(null);
-  const [deleting, setDeleting] = useState<ChatMessage | null>(null);
-  const [deleteBusy, setDeleteBusy] = useState(false);
   const [, tick] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickBottom = useRef(true);
@@ -193,20 +190,6 @@ export function ChannelView({ channel, myId, onBack }: { channel: ChatChannel; m
     }
   };
 
-  const confirmDelete = async () => {
-    if (!deleting) return;
-    setDeleteBusy(true);
-    try {
-      const res = await apiFetch<ChatMessage>(`chat/messages/${deleting.id}`, { method: "DELETE" });
-      setMessages((list) => list.map((m) => (m.id === deleting.id ? res.data : m)));
-      setDeleting(null);
-    } catch (e) {
-      toast.error(e instanceof ApiError ? e.message : "Gagal menghapus pesan.");
-    } finally {
-      setDeleteBusy(false);
-    }
-  };
-
   const nameOf = (senderId: string) => (sameId(senderId, myId) ? "Kamu" : other.name);
 
   return (
@@ -265,7 +248,6 @@ export function ChannelView({ channel, myId, onBack }: { channel: ChatChannel; m
                       setReplyTo(null);
                       setEditing(m);
                     }}
-                    onDelete={() => setDeleting(m)}
                     onRetry={() => send(m.text, m.attachments, m)}
                     onDiscard={() => setMessages((list) => list.filter((x) => x.id !== m.id))}
                   />
@@ -294,15 +276,6 @@ export function ChannelView({ channel, myId, onBack }: { channel: ChatChannel; m
         onSend={(text, attachments) => send(text, attachments)}
         onEdit={edit}
       />
-
-      <ConfirmDialog
-        open={!!deleting}
-        title="Hapus pesan?"
-        description="Pesan akan dihapus untuk kamu dan customer."
-        loading={deleteBusy}
-        onConfirm={confirmDelete}
-        onCancel={() => setDeleting(null)}
-      />
     </div>
   );
 }
@@ -314,7 +287,6 @@ function Bubble({
   quotedName,
   onReply,
   onEdit,
-  onDelete,
   onRetry,
   onDiscard,
 }: {
@@ -324,7 +296,6 @@ function Bubble({
   quotedName: string;
   onReply: () => void;
   onEdit: () => void;
-  onDelete: () => void;
   onRetry: () => void;
   onDiscard: () => void;
 }) {
@@ -338,7 +309,6 @@ function Bubble({
         <div className="flex opacity-0 transition-opacity group-hover:opacity-100">
           <ActionButton title="Balas" onClick={onReply} icon={<Reply className="size-3.5" />} />
           {!card && <ActionButton title="Edit" onClick={onEdit} icon={<Pencil className="size-3.5" />} />}
-          {!card && <ActionButton title="Hapus" onClick={onDelete} icon={<Trash2 className="size-3.5" />} />}
         </div>
       )}
       <div className={cn("flex max-w-[75%] flex-col gap-1", mine ? "items-end" : "items-start")}>
